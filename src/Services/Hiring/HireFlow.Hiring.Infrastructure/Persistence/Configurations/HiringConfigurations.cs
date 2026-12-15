@@ -51,10 +51,12 @@ public class JobConfiguration : IEntityTypeConfiguration<Job>
         builder.Property(j => j.UpdatedAtUtc).HasColumnName("updated_at_utc").IsRequired();
         builder.Property(j => j.RowVersion).HasColumnName("row_version").IsConcurrencyToken().IsRequired();
 
-        builder.Ignore(j => j.Requirements);
-        builder.Ignore(j => j.Currency);
-        builder.Ignore(j => j.Skills);
-        builder.Ignore(j => j.ClosedAtUtc);
+        builder.Property(j => j.Requirements).HasColumnName("requirements");
+        builder.Property(j => j.Department).HasColumnName("department").HasMaxLength(120);
+        builder.Property(j => j.WorkMode).HasColumnName("work_mode").HasMaxLength(30);
+        builder.Property(j => j.Currency).HasColumnName("currency").HasMaxLength(3).HasDefaultValue("USD").IsRequired();
+        builder.Property(j => j.Skills).HasColumnName("skills").HasDefaultValueSql("'{}'").IsRequired();
+        builder.Property(j => j.ClosedAtUtc).HasColumnName("closed_at_utc");
 
         builder.HasOne(j => j.Company)
             .WithMany(c => c.Jobs)

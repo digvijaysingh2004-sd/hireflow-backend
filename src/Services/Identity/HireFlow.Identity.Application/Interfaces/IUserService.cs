@@ -13,9 +13,9 @@ public interface IUserService
     Task<Result<bool>> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken cancellationToken = default);
     Task<Result<PagedResult<UserDto>>> GetUsersPagedAsync(int page, int pageSize, string? search, string? role, bool? isActive, CancellationToken cancellationToken = default);
     Task<Result<UserDto>> GetUserByIdAsync(Guid userId, CancellationToken cancellationToken = default);
-    Task<Result<bool>> UpdateUserStatusAsync(Guid userId, bool isActive, CancellationToken cancellationToken = default);
-    Task<Result<bool>> UpdateUserRolesAsync(Guid userId, IReadOnlyList<string> roleNames, CancellationToken cancellationToken = default);
-    Task<Result<bool>> DeleteUserAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<Result<bool>> UpdateUserStatusAsync(Guid userId, bool isActive, Guid actorUserId, CancellationToken cancellationToken = default);
+    Task<Result<bool>> UpdateUserRolesAsync(Guid userId, IReadOnlyList<string> roleNames, Guid actorUserId, CancellationToken cancellationToken = default);
+    Task<Result<bool>> DeleteUserAsync(Guid userId, Guid actorUserId, CancellationToken cancellationToken = default);
 }
 
 public interface IRoleService

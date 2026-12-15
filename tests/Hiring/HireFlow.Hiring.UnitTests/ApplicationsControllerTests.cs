@@ -66,10 +66,10 @@ public class ApplicationsControllerTests
         var apps = new List<JobApplicationDto>();
         var pagedResult = PagedResult<JobApplicationDto>.Create(apps, 1, 10, 0);
 
-        _applicationServiceMock.Setup(s => s.GetCandidateApplicationsAsync(_testUserId, 1, 10, It.IsAny<CancellationToken>()))
+        _applicationServiceMock.Setup(s => s.GetCandidateApplicationsAsync(_testUserId, 1, 10, null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<PagedResult<JobApplicationDto>>.Success(pagedResult));
 
-        var result = await _controller.GetMyApplications(1, 10, CancellationToken.None);
+        var result = await _controller.GetMyApplications(1, 10, null, CancellationToken.None);
 
         var okResult = result.Should().BeOfType<OkObjectResult>().Subject;
         okResult.Value.Should().BeEquivalentTo(pagedResult);
@@ -95,10 +95,10 @@ public class ApplicationsControllerTests
     {
         var appId = Guid.NewGuid();
 
-        _applicationServiceMock.Setup(s => s.WithdrawApplicationAsync(appId, _testUserId, It.IsAny<CancellationToken>()))
+        _applicationServiceMock.Setup(s => s.WithdrawApplicationAsync(appId, null, _testUserId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<bool>.Success(true));
 
-        var result = await _controller.WithdrawApplication(appId, CancellationToken.None);
+        var result = await _controller.WithdrawApplication(appId, null, CancellationToken.None);
 
         var okResult = result.Should().BeOfType<OkObjectResult>().Subject;
         okResult.StatusCode.Should().Be(200);

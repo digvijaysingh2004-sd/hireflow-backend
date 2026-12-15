@@ -11,6 +11,8 @@ public class Job
     public string? Requirements { get; set; }
     public string? Location { get; set; }
     public string EmploymentType { get; set; } = "FullTime";
+    public string? Department { get; set; }
+    public string? WorkMode { get; set; } // Onsite, Hybrid, Remote
     public string Status { get; set; } = "Draft"; // Draft, Published, Closed
     public short? ExperienceMinYears { get; set; }
     public short? ExperienceMaxYears { get; set; }

@@ -52,12 +52,31 @@ public class NotificationClient : INotificationClient
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(TimeSpan.FromSeconds(5)); // fast timeout to allow SMTP fallback if Notification API is not running
 
-            var response = await _httpClient.PostAsJsonAsync(endpoint, payload, cts.Token);
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+            {
+                Content = JsonContent.Create(payload)
+            };
+
+            var internalApiKey = _configuration["InternalApi:Key"];
+            if (!string.IsNullOrWhiteSpace(internalApiKey))
+            {
+                request.Headers.Add("X-Internal-Api-Key", internalApiKey.Trim());
+            }
+
+            using var response = await _httpClient.SendAsync(request, cts.Token);
             if (response.IsSuccessStatusCode)
             {
-                _logger.LogInformation("OTP notification successfully queued via Notification Service for {Email}", email);
-                notificationApiSucceeded = true;
-                return;
+                // The service also answers 202 when delivery failed, so check the reported status
+                var body = await response.Content.ReadFromJsonAsync<JsonElement>(cts.Token);
+                var deliveryStatus = body.GetProperty("data").GetProperty("status").GetString();
+                if (deliveryStatus != "Failed")
+                {
+                    _logger.LogInformation("OTP notification accepted by Notification Service for {Email} with status {Status}", email, deliveryStatus);
+                    notificationApiSucceeded = true;
+                    return;
+                }
+
+                _logger.LogWarning("Notification service could not deliver the OTP email. Falling back to direct SMTP.");
             }
             else
             {

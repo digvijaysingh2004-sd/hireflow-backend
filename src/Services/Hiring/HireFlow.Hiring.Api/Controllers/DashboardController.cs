@@ -19,13 +19,16 @@ public class DashboardController : ControllerBase
     }
 
     /// <summary>
-    /// Get high-level hiring pipeline dashboard metrics (Active jobs, total applications, pending reviews, scheduled interviews).
+    /// Get high-level hiring pipeline dashboard metrics (active jobs, applications by status, pending reviews, interviews, offers, hires). The optional date range filters applications by submission date.
     /// </summary>
     [HttpGet("summary")]
     [ProducesResponseType(typeof(DashboardSummaryDto), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetSummary(CancellationToken cancellationToken)
+    public async Task<IActionResult> GetSummary(
+        [FromQuery] DateTimeOffset? fromUtc = null,
+        [FromQuery] DateTimeOffset? toUtc = null,
+        CancellationToken cancellationToken = default)
     {
-        var result = await _dashboardService.GetDashboardSummaryAsync(cancellationToken);
+        var result = await _dashboardService.GetDashboardSummaryAsync(fromUtc, toUtc, cancellationToken);
         return Ok(result.Value);
     }
 }

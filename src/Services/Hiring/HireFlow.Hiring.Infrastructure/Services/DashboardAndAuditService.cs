@@ -16,29 +16,47 @@ public class DashboardService : IDashboardService
         _context = context;
     }
 
-    public async Task<Result<DashboardSummaryDto>> GetDashboardSummaryAsync(CancellationToken cancellationToken = default)
+    public async Task<Result<DashboardSummaryDto>> GetDashboardSummaryAsync(
+        DateTimeOffset? fromUtc,
+        DateTimeOffset? toUtc,
+        CancellationToken cancellationToken = default)
     {
-        var totalActiveJobs = await _context.Jobs
+        var activeJobs = await _context.Jobs
             .AsNoTracking()
-            .CountAsync(j => j.Status == "Published" || j.Status == "Active", cancellationToken);
+            .CountAsync(j => j.Status == "Published", cancellationToken);
 
-        var totalApplications = await _context.Applications
-            .AsNoTracking()
-            .CountAsync(cancellationToken);
+        // The optional date range applies to when the application was submitted.
+        // Npgsql only accepts UTC values for timestamptz parameters.
+        var applications = _context.Applications.AsNoTracking();
+        if (fromUtc.HasValue)
+        {
+            var from = fromUtc.Value.ToUniversalTime();
+            applications = applications.Where(a => a.AppliedAtUtc >= from);
+        }
+        if (toUtc.HasValue)
+        {
+            var to = toUtc.Value.ToUniversalTime();
+            applications = applications.Where(a => a.AppliedAtUtc <= to);
+        }
 
-        var pendingReviews = await _context.Applications
-            .AsNoTracking()
-            .CountAsync(a => a.Status == "Applied" || a.Status == "Screening", cancellationToken);
+        var byStatus = await applications
+            .GroupBy(a => a.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Status, x => x.Count, cancellationToken);
 
         var scheduledInterviews = await _context.Interviews
             .AsNoTracking()
-            .CountAsync(i => i.Status == "Scheduled", cancellationToken);
+            .CountAsync(i => i.Status == "Scheduled" || i.Status == "Rescheduled", cancellationToken);
 
         var summary = new DashboardSummaryDto(
-            totalActiveJobs,
-            totalApplications,
-            pendingReviews,
-            scheduledInterviews
+            ActiveJobs: activeJobs,
+            NewApplications: byStatus.Values.Sum(),
+            PendingReviews: byStatus.GetValueOrDefault("Submitted") + byStatus.GetValueOrDefault("UnderReview"),
+            ShortlistedApplications: byStatus.GetValueOrDefault("Shortlisted"),
+            ScheduledInterviews: scheduledInterviews,
+            OffersMade: byStatus.GetValueOrDefault("Offered"),
+            HiredCandidates: byStatus.GetValueOrDefault("Hired"),
+            ApplicationsByStatus: byStatus
         );
 
         return Result<DashboardSummaryDto>.Success(summary);

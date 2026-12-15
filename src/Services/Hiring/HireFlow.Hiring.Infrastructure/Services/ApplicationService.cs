@@ -85,6 +85,7 @@ public class ApplicationService : IApplicationService
         Guid candidateUserId, 
         int page, 
         int pageSize, 
+        string? status,
         CancellationToken cancellationToken = default)
     {
         page = Math.Max(1, page);
@@ -95,6 +96,11 @@ public class ApplicationService : IApplicationService
                 .ThenInclude(j => j.Company)
             .AsNoTracking()
             .Where(a => a.CandidateUserId == candidateUserId);
+
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            query = query.Where(a => a.Status == status.Trim());
+        }
 
         var totalCount = await query.CountAsync(cancellationToken);
         var items = await query
@@ -218,6 +224,7 @@ public class ApplicationService : IApplicationService
 
     public async Task<Result<bool>> WithdrawApplicationAsync(
         Guid applicationId, 
+        string? reason,
         Guid candidateUserId, 
         CancellationToken cancellationToken = default)
     {
@@ -249,7 +256,7 @@ public class ApplicationService : IApplicationService
             FromStatus = oldStatus,
             ToStatus = "Withdrawn",
             ChangedByUserId = candidateUserId,
-            Comment = "Candidate withdrew application",
+            Comment = string.IsNullOrWhiteSpace(reason) ? "Candidate withdrew application" : reason.Trim(),
             ChangedAtUtc = DateTimeOffset.UtcNow
         };
 

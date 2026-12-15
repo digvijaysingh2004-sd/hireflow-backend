@@ -61,7 +61,9 @@ public record CreateJobRequest(
     decimal? SalaryMax,
     string? Currency,
     string[]? Skills,
-    DateTimeOffset? ClosingAtUtc
+    DateTimeOffset? ClosingAtUtc,
+    string? Department = null,
+    string? WorkMode = null
 );
 
 public record UpdateJobRequest(
@@ -76,7 +78,9 @@ public record UpdateJobRequest(
     decimal? SalaryMax,
     string? Currency,
     string[]? Skills,
-    DateTimeOffset? ClosingAtUtc
+    DateTimeOffset? ClosingAtUtc,
+    string? Department = null,
+    string? WorkMode = null
 );
 
 public record JobDto(
@@ -101,8 +105,26 @@ public record JobDto(
     DateTimeOffset UpdatedAtUtc,
     DateTimeOffset? PublishedAtUtc,
     DateTimeOffset? ClosingAtUtc,
-    DateTimeOffset? ClosedAtUtc
+    DateTimeOffset? ClosedAtUtc,
+    string? Department = null,
+    string? WorkMode = null
 );
+
+public record JobListQuery(
+    int Page = 1,
+    int PageSize = 10,
+    string? Search = null,
+    string? Status = null,
+    Guid? CompanyId = null,
+    string? Location = null,
+    string? EmploymentType = null,
+    string? WorkMode = null,
+    string? Sort = null
+);
+
+public record PublishJobRequest(bool Publish = true);
+
+public record CloseJobRequest(string? Reason);
 
 public record JobStatisticsDto(
     Guid JobId,
@@ -116,6 +138,8 @@ public record ApplyJobRequest(
     string? ResumeUrl,
     string? CoverNote
 );
+
+public record WithdrawApplicationRequest(string? Reason);
 
 public record UpdateApplicationStatusRequest(
     string Status,
@@ -182,10 +206,14 @@ public record InterviewDto(
 
 // Dashboard DTOs
 public record DashboardSummaryDto(
-    int TotalActiveJobs,
-    int TotalApplications,
+    int ActiveJobs,
+    int NewApplications,
     int PendingReviews,
-    int ScheduledInterviews
+    int ShortlistedApplications,
+    int ScheduledInterviews,
+    int OffersMade,
+    int HiredCandidates,
+    IReadOnlyDictionary<string, int> ApplicationsByStatus
 );
 
 // Audit Log DTOs

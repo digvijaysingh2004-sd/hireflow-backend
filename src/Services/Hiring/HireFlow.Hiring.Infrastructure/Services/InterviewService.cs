@@ -52,18 +52,18 @@ public class InterviewService : IInterviewService
 
         _context.Interviews.Add(interview);
 
-        // Optionally update application status to 'Interviewing' if currently applied or screening
-        if (application.Status == "Applied" || application.Status == "Screening")
+        // Move the application forward if it has not reached the interview stage yet
+        if (application.Status is "Submitted" or "UnderReview" or "Shortlisted")
         {
             var oldStatus = application.Status;
-            application.Status = "Interviewing";
+            application.Status = "InterviewScheduled";
             application.UpdatedAtUtc = DateTimeOffset.UtcNow;
 
             _context.ApplicationStatusHistories.Add(new ApplicationStatusHistory
             {
                 ApplicationId = applicationId,
                 FromStatus = oldStatus,
-                ToStatus = "Interviewing",
+                ToStatus = "InterviewScheduled",
                 ChangedByUserId = scheduledByUserId,
                 Comment = "Interview scheduled",
                 ChangedAtUtc = DateTimeOffset.UtcNow

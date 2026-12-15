@@ -109,7 +109,7 @@ public class UsersControllerTests
         var targetUserId = Guid.NewGuid();
         var request = new UpdateUserStatusRequest(false);
 
-        _userServiceMock.Setup(s => s.UpdateUserStatusAsync(targetUserId, false, It.IsAny<CancellationToken>()))
+        _userServiceMock.Setup(s => s.UpdateUserStatusAsync(targetUserId, false, _testUserId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<bool>.Success(true));
 
         var result = await _controller.UpdateUserStatus(targetUserId, request, CancellationToken.None);
@@ -123,7 +123,7 @@ public class UsersControllerTests
     {
         var targetUserId = Guid.NewGuid();
 
-        _userServiceMock.Setup(s => s.DeleteUserAsync(targetUserId, It.IsAny<CancellationToken>()))
+        _userServiceMock.Setup(s => s.DeleteUserAsync(targetUserId, _testUserId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<bool>.Success(true));
 
         var result = await _controller.DeleteUser(targetUserId, CancellationToken.None);

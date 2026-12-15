@@ -167,7 +167,7 @@ When running locally:
 
 ## 🔑 Default Seeded Demo Logins
 
-When the Identity Service starts, it automatically seeds default roles and demo user accounts:
+In the `Development` environment, the Identity Service seeds default roles and these demo accounts on startup:
 
 | Email | Password | Role | Status |
 | :--- | :--- | :--- | :--- |
@@ -175,6 +175,14 @@ When the Identity Service starts, it automatically seeds default roles and demo 
 | `recruiter@hireflow.local` | `Recruiter123!` | `Recruiter` | Verified & Active |
 | `manager@hireflow.local` | `Manager123!` | `HiringManager` | Verified & Active |
 | `candidate@hireflow.local` | `Candidate123!` | `Candidate` | Verified & Active |
+
+Outside `Development` these accounts are not created by default, because their passwords are public. Configure deployed environments with:
+
+| Variable | Service | Purpose |
+| :--- | :--- | :--- |
+| `Seed__AdminPassword` | Identity | Creates `admin@hireflow.local` with this password, or replaces the demo password if it is still in use |
+| `Seed__DemoUsers` | Identity | `true` also creates the non-admin demo accounts |
+| `InternalApi__Key` | Identity and Notification | Shared secret that protects the internal notification and outbox endpoints |
 
 ---
 

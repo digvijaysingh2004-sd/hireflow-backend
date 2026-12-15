@@ -6,6 +6,7 @@ using HireFlow.Hiring.Application.DTOs;
 using HireFlow.Hiring.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace HireFlow.Hiring.Api.Controllers;
 
@@ -60,10 +61,30 @@ public class ApplicationsController : ControllerBase
     public async Task<IActionResult> GetMyApplications(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 10,
+        [FromQuery] string? status = null,
         CancellationToken cancellationToken = default)
     {
         var candidateUserId = GetCurrentUserId();
-        var result = await _applicationService.GetCandidateApplicationsAsync(candidateUserId, page, pageSize, cancellationToken);
+        var result = await _applicationService.GetCandidateApplicationsAsync(candidateUserId, page, pageSize, status, cancellationToken);
+        return Ok(result.Value);
+    }
+
+    /// <summary>
+    /// Get one of the currently logged-in candidate's own applications.
+    /// </summary>
+    [HttpGet("api/v1/me/applications/{applicationId:guid}")]
+    [Authorize]
+    [ProducesResponseType(typeof(JobApplicationDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetMyApplicationById(Guid applicationId, CancellationToken cancellationToken)
+    {
+        var result = await _applicationService.GetApplicationByIdAsync(applicationId, GetCurrentUserId(), isElevated: false, cancellationToken);
+        if (!result.IsSuccess)
+        {
+            return StatusCode(result.StatusCode, new { message = result.Error });
+        }
+
         return Ok(result.Value);
     }
 
@@ -89,7 +110,7 @@ public class ApplicationsController : ControllerBase
     }
 
     /// <summary>
-    /// Update status of an application (Screening, Interviewing, Offered, Rejected, Hired).
+    /// Update status of an application (Submitted, UnderReview, Shortlisted, InterviewScheduled, Offered, Hired, Rejected, Withdrawn).
     /// </summary>
     [HttpPatch("api/v1/applications/{applicationId:guid}/status")]
     [Authorize(Roles = "Admin,Recruiter,HiringManager")]
@@ -126,10 +147,18 @@ public class ApplicationsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> WithdrawApplication(Guid applicationId, CancellationToken cancellationToken)
+    public async Task<IActionResult> WithdrawApplication(
+        Guid applicationId,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] WithdrawApplicationRequest? request,
+        CancellationToken cancellationToken)
     {
+        if (request?.Reason?.Trim().Length > 500)
+        {
+            return BadRequest(new { errors = new[] { "Reason cannot exceed 500 characters." } });
+        }
+
         var candidateUserId = GetCurrentUserId();
-        var result = await _applicationService.WithdrawApplicationAsync(applicationId, candidateUserId, cancellationToken);
+        var result = await _applicationService.WithdrawApplicationAsync(applicationId, request?.Reason, candidateUserId, cancellationToken);
         if (!result.IsSuccess)
         {
             return StatusCode(result.StatusCode, new { message = result.Error });

@@ -178,7 +178,7 @@ public class UsersController : ControllerBase
         [FromBody] UpdateUserStatusRequest request,
         CancellationToken cancellationToken)
     {
-        var result = await _userService.UpdateUserStatusAsync(userId, request.IsActive, cancellationToken);
+        var result = await _userService.UpdateUserStatusAsync(userId, request.IsActive, GetCurrentUserId(), cancellationToken);
         if (!result.IsSuccess)
         {
             return StatusCode(result.StatusCode, new { message = result.Error });
@@ -206,7 +206,7 @@ public class UsersController : ControllerBase
             return BadRequest(new { errors = validation.Errors.Select(e => e.ErrorMessage) });
         }
 
-        var result = await _userService.UpdateUserRolesAsync(userId, request.Roles, cancellationToken);
+        var result = await _userService.UpdateUserRolesAsync(userId, request.Roles, GetCurrentUserId(), cancellationToken);
         if (!result.IsSuccess)
         {
             return StatusCode(result.StatusCode, new { message = result.Error });
@@ -230,7 +230,7 @@ public class UsersController : ControllerBase
             return BadRequest(new { message = "You cannot delete your own account." });
         }
 
-        var result = await _userService.DeleteUserAsync(userId, cancellationToken);
+        var result = await _userService.DeleteUserAsync(userId, currentUserId, cancellationToken);
         if (!result.IsSuccess)
         {
             return StatusCode(result.StatusCode, new { message = result.Error });

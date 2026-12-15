@@ -1,12 +1,14 @@
 using FluentValidation;
 using HireFlow.Notification.Application.DTOs;
 using HireFlow.Notification.Application.Interfaces;
+using HireFlow.Notification.Api.Security;
 using Microsoft.AspNetCore.Mvc;
 
 namespace HireFlow.Notification.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/internal/notifications")]
+[InternalApiKey]
 [Produces("application/json")]
 public class InternalNotificationsController : ControllerBase
 {

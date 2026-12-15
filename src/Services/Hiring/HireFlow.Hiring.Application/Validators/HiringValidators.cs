@@ -44,6 +44,16 @@ public class CreateJobRequestValidator : AbstractValidator<CreateJobRequest>
             .NotEmpty().WithMessage("Employment type is required.")
             .MaximumLength(30);
 
+        RuleFor(x => x.Department)
+            .MaximumLength(120).WithMessage("Department cannot exceed 120 characters.");
+
+        RuleFor(x => x.WorkMode)
+            .MaximumLength(30).WithMessage("Work mode cannot exceed 30 characters.");
+
+        RuleFor(x => x.Currency)
+            .Length(3).When(x => !string.IsNullOrWhiteSpace(x.Currency))
+            .WithMessage("Currency must be a 3-letter code such as USD.");
+
         RuleFor(x => x.SalaryMax)
             .GreaterThanOrEqualTo(x => x.SalaryMin!.Value)
             .When(x => x.SalaryMin.HasValue && x.SalaryMax.HasValue)
@@ -70,6 +80,16 @@ public class UpdateJobRequestValidator : AbstractValidator<UpdateJobRequest>
         RuleFor(x => x.EmploymentType)
             .NotEmpty().WithMessage("Employment type is required.")
             .MaximumLength(30);
+
+        RuleFor(x => x.Department)
+            .MaximumLength(120).WithMessage("Department cannot exceed 120 characters.");
+
+        RuleFor(x => x.WorkMode)
+            .MaximumLength(30).WithMessage("Work mode cannot exceed 30 characters.");
+
+        RuleFor(x => x.Currency)
+            .Length(3).When(x => !string.IsNullOrWhiteSpace(x.Currency))
+            .WithMessage("Currency must be a 3-letter code such as USD.");
 
         RuleFor(x => x.SalaryMax)
             .GreaterThanOrEqualTo(x => x.SalaryMin!.Value)

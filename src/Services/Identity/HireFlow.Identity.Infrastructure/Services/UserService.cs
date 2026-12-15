@@ -285,7 +285,7 @@ public class UserService : IUserService
         return Result<UserDto>.Success(new UserDto(user.Id, user.Email, user.FirstName, user.LastName, roles, user.IsActive, user.IsEmailVerified, user.CreatedAtUtc));
     }
 
-    public async Task<Result<bool>> UpdateUserStatusAsync(Guid userId, bool isActive, CancellationToken cancellationToken = default)
+    public async Task<Result<bool>> UpdateUserStatusAsync(Guid userId, bool isActive, Guid actorUserId, CancellationToken cancellationToken = default)
     {
         var user = await _dbContext.Users
             .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
@@ -313,7 +313,7 @@ public class UserService : IUserService
 
         _dbContext.AuditLogs.Add(new AuditLog
         {
-            ActorUserId = userId,
+            ActorUserId = actorUserId,
             Action = isActive ? "UserActivated" : "UserDeactivated",
             EntityType = "User",
             EntityId = userId.ToString(),
@@ -324,7 +324,7 @@ public class UserService : IUserService
         return Result<bool>.Success(true);
     }
 
-    public async Task<Result<bool>> UpdateUserRolesAsync(Guid userId, IReadOnlyList<string> roleNames, CancellationToken cancellationToken = default)
+    public async Task<Result<bool>> UpdateUserRolesAsync(Guid userId, IReadOnlyList<string> roleNames, Guid actorUserId, CancellationToken cancellationToken = default)
     {
         var user = await _dbContext.Users
             .Include(u => u.UserRoles)
@@ -357,7 +357,7 @@ public class UserService : IUserService
 
         _dbContext.AuditLogs.Add(new AuditLog
         {
-            ActorUserId = userId,
+            ActorUserId = actorUserId,
             Action = "UserRolesUpdated",
             EntityType = "User",
             EntityId = userId.ToString(),
@@ -369,7 +369,7 @@ public class UserService : IUserService
         return Result<bool>.Success(true);
     }
 
-    public async Task<Result<bool>> DeleteUserAsync(Guid userId, CancellationToken cancellationToken = default)
+    public async Task<Result<bool>> DeleteUserAsync(Guid userId, Guid actorUserId, CancellationToken cancellationToken = default)
     {
         var user = await _dbContext.Users
             .Include(u => u.UserRoles)
@@ -386,7 +386,7 @@ public class UserService : IUserService
 
         _dbContext.AuditLogs.Add(new AuditLog
         {
-            ActorUserId = userId,
+            ActorUserId = actorUserId,
             Action = "UserDeleted",
             EntityType = "User",
             EntityId = userId.ToString(),

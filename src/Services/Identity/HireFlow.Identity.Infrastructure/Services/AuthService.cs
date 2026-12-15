@@ -5,6 +5,7 @@ using HireFlow.Identity.Application.Interfaces;
 using HireFlow.Identity.Domain.Entities;
 using HireFlow.Identity.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace HireFlow.Identity.Infrastructure.Services;
@@ -15,6 +16,7 @@ public class AuthService : IAuthService
     private readonly IPasswordHasher _passwordHasher;
     private readonly ITokenService _tokenService;
     private readonly INotificationClient _notificationClient;
+    private readonly IHostEnvironment _environment;
     private readonly ILogger<AuthService> _logger;
 
     public AuthService(
@@ -22,12 +24,14 @@ public class AuthService : IAuthService
         IPasswordHasher passwordHasher,
         ITokenService tokenService,
         INotificationClient notificationClient,
+        IHostEnvironment environment,
         ILogger<AuthService> logger)
     {
         _dbContext = dbContext;
         _passwordHasher = passwordHasher;
         _tokenService = tokenService;
         _notificationClient = notificationClient;
+        _environment = environment;
         _logger = logger;
     }
 
@@ -99,9 +103,7 @@ public class AuthService : IAuthService
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        // Log OTP in development for convenience and easy testing
-        _logger.LogInformation(">>> [REGISTRATION OTP] Email: {Email}, OTP Code: {OtpCode} (Expires in 10 minutes) <<<",
-            normalizedEmail, otpCode);
+        LogOtpInDevelopment(normalizedEmail, "Registration", otpCode);
 
         try
         {
@@ -179,6 +181,12 @@ public class AuthService : IAuthService
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
         var purpose = string.IsNullOrWhiteSpace(request.Purpose) ? "Registration" : request.Purpose.Trim();
 
+        // The API contract and frontend call this purpose "EmailVerification"; email verification looks it up as "Registration"
+        if (purpose.Equals("EmailVerification", StringComparison.OrdinalIgnoreCase))
+        {
+            purpose = "Registration";
+        }
+
         var user = await _dbContext.Users
             .FirstOrDefaultAsync(u => u.Email == normalizedEmail, cancellationToken);
 
@@ -228,8 +236,7 @@ public class AuthService : IAuthService
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        _logger.LogInformation(">>> [RESENT OTP] Email: {Email}, Purpose: {Purpose}, OTP Code: {OtpCode} (Expires in 10 minutes) <<<",
-            normalizedEmail, purpose, otpCode);
+        LogOtpInDevelopment(normalizedEmail, purpose, otpCode);
 
         try
         {
@@ -518,8 +525,7 @@ public class AuthService : IAuthService
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        _logger.LogInformation(">>> [PASSWORD RESET OTP] Email: {Email}, OTP Code: {OtpCode} (Expires in 10 minutes) <<<",
-            normalizedEmail, otpCode);
+        LogOtpInDevelopment(normalizedEmail, "PasswordReset", otpCode);
 
         try
         {
@@ -617,6 +623,15 @@ public class AuthService : IAuthService
         var roles = user.UserRoles.Select(ur => ur.Role.Name).ToList();
         var dto = new UserDto(user.Id, user.Email, user.FirstName, user.LastName, roles, user.IsActive, user.IsEmailVerified, user.CreatedAtUtc);
         return Result<UserDto>.Success(dto);
+    }
+
+    // OTP codes must never reach production logs
+    private void LogOtpInDevelopment(string email, string purpose, string otpCode)
+    {
+        if (!_environment.IsDevelopment()) return;
+
+        _logger.LogInformation(">>> [OTP] Email: {Email}, Purpose: {Purpose}, OTP Code: {OtpCode} (Expires in 10 minutes) <<<",
+            email, purpose, otpCode);
     }
 
     private static IPAddress? TryParseIp(string? ipAddress)

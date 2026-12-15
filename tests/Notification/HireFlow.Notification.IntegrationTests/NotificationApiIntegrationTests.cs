@@ -28,6 +28,32 @@ public class NotificationApiIntegrationTests : IClassFixture<WebApplicationFacto
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
+    [Theory]
+    [InlineData("Development", "shared-key", null, HttpStatusCode.Unauthorized)]
+    [InlineData("Development", "shared-key", "wrong-key", HttpStatusCode.Unauthorized)]
+    [InlineData("Development", "shared-key", "shared-key", HttpStatusCode.OK)]
+    [InlineData("Development", "", null, HttpStatusCode.OK)]
+    [InlineData("Production", "", null, HttpStatusCode.Unauthorized)]
+    public async Task InternalEndpoints_RequireSharedKey(string environment, string configuredKey, string? sentKey, HttpStatusCode expected)
+    {
+        var client = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment(environment);
+            builder.UseSetting("InternalApi:Key", configuredKey);
+        }).CreateClient();
+        if (sentKey != null) client.DefaultRequestHeaders.Add("X-Internal-Api-Key", sentKey);
+
+        var response = await client.GetAsync("/api/v1/internal/outbox");
+
+        response.StatusCode.Should().Be(expected);
+
+        if (expected == HttpStatusCode.Unauthorized)
+        {
+            var emailResponse = await client.PostAsync("/api/v1/internal/notifications/email", null);
+            emailResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        }
+    }
+
     [Fact]
     public async Task RootEndpoint_Returns200Ok()
     {

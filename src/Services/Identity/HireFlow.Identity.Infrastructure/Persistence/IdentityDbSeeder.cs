@@ -1,7 +1,9 @@
 using HireFlow.Identity.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace HireFlow.Identity.Infrastructure.Persistence;
@@ -41,7 +43,12 @@ public static class IdentityDbSeeder
         }
         await context.SaveChangesAsync();
 
-        // 2. Seed Default User Logins for testing/demo
+        // 2. Seed user logins. The demo passwords are published in the README, so outside Development
+        // demo users are only created when Seed:DemoUsers is true, and the admin gets Seed:AdminPassword.
+        var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
+        var isDevelopment = scope.ServiceProvider.GetRequiredService<IHostEnvironment>().IsDevelopment();
+        var seedDemoUsers = isDevelopment || configuration.GetValue<bool>("Seed:DemoUsers");
+        var adminPassword = isDevelopment ? null : configuration["Seed:AdminPassword"];
         var passwordHasher = scope.ServiceProvider.GetRequiredService<HireFlow.Identity.Application.Interfaces.IPasswordHasher>();
 
         var adminRole = await context.Roles.FirstAsync(r => r.Name == Role.Admin);
@@ -105,12 +112,19 @@ public static class IdentityDbSeeder
             )
         };
 
-        foreach (var (user, password, role) in seedUsers)
+        foreach (var (user, demoPassword, role) in seedUsers)
         {
+            var isAdmin = role.Name == Role.Admin;
+            var configuredPassword = isAdmin && !string.IsNullOrWhiteSpace(adminPassword) ? adminPassword : null;
+
             var existing = await context.Users.FirstOrDefaultAsync(u => u.Email == user.Email);
             if (existing == null)
             {
-                user.PasswordHash = passwordHasher.HashPassword(password);
+                // Outside Development never create an admin with the published password
+                var canSeed = configuredPassword != null || (seedDemoUsers && (isDevelopment || !isAdmin));
+                if (!canSeed) continue;
+
+                user.PasswordHash = passwordHasher.HashPassword(configuredPassword ?? demoPassword);
                 await context.Users.AddAsync(user);
                 await context.UserRoles.AddAsync(new UserRole
                 {
@@ -119,13 +133,37 @@ public static class IdentityDbSeeder
                 });
                 logger.LogInformation("Seeded demo user: {Email} with role {Role}", user.Email, role.Name);
             }
-            else
+            else if (isDevelopment)
             {
-                existing.PasswordHash = passwordHasher.HashPassword(password);
+                existing.PasswordHash = passwordHasher.HashPassword(demoPassword);
                 existing.FailedLoginAttempts = 0;
                 existing.LockedUntilUtc = null;
                 existing.IsActive = true;
                 existing.IsEmailVerified = true;
+            }
+            else if (passwordHasher.VerifyPassword(demoPassword, existing.PasswordHash))
+            {
+                if (configuredPassword != null)
+                {
+                    existing.PasswordHash = passwordHasher.HashPassword(configuredPassword);
+                    existing.UpdatedAtUtc = DateTimeOffset.UtcNow;
+
+                    // Sign out anyone who got in with the published password
+                    var activeTokens = await context.RefreshTokens
+                        .Where(t => t.UserId == existing.Id && t.RevokedAtUtc == null)
+                        .ToListAsync();
+                    foreach (var token in activeTokens)
+                    {
+                        token.RevokedAtUtc = DateTimeOffset.UtcNow;
+                        token.RevokedReason = "Published demo password replaced";
+                    }
+
+                    logger.LogInformation("Replaced the published demo password for {Email}.", existing.Email);
+                }
+                else if (isAdmin || !seedDemoUsers)
+                {
+                    logger.LogWarning("{Email} still uses the demo password published in the README.", existing.Email);
+                }
             }
         }
 

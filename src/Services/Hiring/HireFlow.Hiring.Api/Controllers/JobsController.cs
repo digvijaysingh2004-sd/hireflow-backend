@@ -6,6 +6,7 @@ using HireFlow.Hiring.Application.DTOs;
 using HireFlow.Hiring.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace HireFlow.Hiring.Api.Controllers;
 
@@ -24,7 +25,7 @@ public class JobsController : ControllerBase
     }
 
     /// <summary>
-    /// List jobs with optional filters (search, status, companyId) and pagination.
+    /// List jobs with optional filters, sorting (-publishedAt, publishedAt, title) and pagination. Only hiring staff can list jobs that are not published.
     /// </summary>
     [HttpGet]
     [AllowAnonymous]
@@ -37,9 +38,16 @@ public class JobsController : ControllerBase
         [FromQuery] string? search = null,
         [FromQuery] string? status = null,
         [FromQuery] Guid? companyId = null,
+        [FromQuery] string? location = null,
+        [FromQuery] string? employmentType = null,
+        [FromQuery] string? workMode = null,
+        [FromQuery] string? sort = null,
         CancellationToken cancellationToken = default)
     {
-        var result = await _jobService.GetJobsPagedAsync(page, pageSize, search, status, companyId, cancellationToken);
+        // Drafts and closed jobs are only listed for hiring staff.
+        var isStaff = User.IsInRole("Admin") || User.IsInRole("Recruiter") || User.IsInRole("HiringManager");
+        var query = new JobListQuery(page, pageSize, search, isStaff ? status : "Published", companyId, location, employmentType, workMode, sort);
+        var result = await _jobService.GetJobsPagedAsync(query, cancellationToken);
         return Ok(result.Value);
     }
 
@@ -123,24 +131,30 @@ public class JobsController : ControllerBase
     }
 
     /// <summary>
-    /// Publish a draft job to make it active and visible.
+    /// Publish a job, or send { "publish": false } to revert a published job to draft.
     /// </summary>
     [HttpPatch("{jobId:guid}/publish")]
     [Authorize(Roles = "Admin,Recruiter,HiringManager")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> PublishJob(Guid jobId, CancellationToken cancellationToken)
+    public async Task<IActionResult> PublishJob(
+        Guid jobId,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] PublishJobRequest? request,
+        CancellationToken cancellationToken)
     {
         var userId = GetCurrentUserId();
         var isAdmin = User.IsInRole("Admin");
-        var result = await _jobService.PublishJobAsync(jobId, userId, isAdmin, cancellationToken);
+        var publish = request?.Publish ?? true;
+        var result = publish
+            ? await _jobService.PublishJobAsync(jobId, userId, isAdmin, cancellationToken)
+            : await _jobService.UnpublishJobAsync(jobId, userId, isAdmin, cancellationToken);
         if (!result.IsSuccess)
         {
             return StatusCode(result.StatusCode, new { message = result.Error });
         }
 
-        return Ok(new { message = "Job published successfully." });
+        return Ok(new { message = publish ? "Job published successfully." : "Job reverted to draft." });
     }
 
     /// <summary>
@@ -151,11 +165,14 @@ public class JobsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> CloseJob(Guid jobId, CancellationToken cancellationToken)
+    public async Task<IActionResult> CloseJob(
+        Guid jobId,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CloseJobRequest? request,
+        CancellationToken cancellationToken)
     {
         var userId = GetCurrentUserId();
         var isAdmin = User.IsInRole("Admin");
-        var result = await _jobService.CloseJobAsync(jobId, userId, isAdmin, cancellationToken);
+        var result = await _jobService.CloseJobAsync(jobId, request?.Reason, userId, isAdmin, cancellationToken);
         if (!result.IsSuccess)
         {
             return StatusCode(result.StatusCode, new { message = result.Error });

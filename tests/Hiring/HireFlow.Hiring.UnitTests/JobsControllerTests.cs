@@ -48,13 +48,38 @@ public class JobsControllerTests
         var jobs = new List<JobDto>();
         var pagedResult = PagedResult<JobDto>.Create(jobs, 1, 10, 0);
 
-        _jobServiceMock.Setup(s => s.GetJobsPagedAsync(1, 10, null, null, null, It.IsAny<CancellationToken>()))
+        _jobServiceMock.Setup(s => s.GetJobsPagedAsync(new JobListQuery(1, 10, null, "Draft", null), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<PagedResult<JobDto>>.Success(pagedResult));
 
-        var result = await _controller.GetJobs(1, 10, null, null, null, CancellationToken.None);
+        var result = await _controller.GetJobs(1, 10, null, "Draft", cancellationToken: CancellationToken.None);
 
         var okResult = result.Should().BeOfType<OkObjectResult>().Subject;
         okResult.Value.Should().BeEquivalentTo(pagedResult);
+    }
+
+    [Fact]
+    public async Task GetJobs_Anonymous_OnlyListsPublishedJobs()
+    {
+        _controller.ControllerContext.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
+        _jobServiceMock.Setup(s => s.GetJobsPagedAsync(It.IsAny<JobListQuery>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<PagedResult<JobDto>>.Success(PagedResult<JobDto>.Create([], 1, 10, 0)));
+
+        await _controller.GetJobs(status: "Draft");
+
+        _jobServiceMock.Verify(s => s.GetJobsPagedAsync(It.Is<JobListQuery>(q => q.Status == "Published"), It.IsAny<CancellationToken>()));
+    }
+
+    [Fact]
+    public async Task PublishJob_WithPublishFalse_RevertsToDraft()
+    {
+        var jobId = Guid.NewGuid();
+        _jobServiceMock.Setup(s => s.UnpublishJobAsync(jobId, _testUserId, false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<bool>.Success(true));
+
+        var result = await _controller.PublishJob(jobId, new PublishJobRequest(false), CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>();
+        _jobServiceMock.Verify(s => s.PublishJobAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -98,7 +123,7 @@ public class JobsControllerTests
         _jobServiceMock.Setup(s => s.PublishJobAsync(jobId, _testUserId, false, It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<bool>.Success(true));
 
-        var result = await _controller.PublishJob(jobId, CancellationToken.None);
+        var result = await _controller.PublishJob(jobId, null, CancellationToken.None);
 
         var okResult = result.Should().BeOfType<OkObjectResult>().Subject;
         okResult.StatusCode.Should().Be(200);
@@ -108,10 +133,10 @@ public class JobsControllerTests
     public async Task CloseJob_ValidJob_Returns200Ok()
     {
         var jobId = Guid.NewGuid();
-        _jobServiceMock.Setup(s => s.CloseJobAsync(jobId, _testUserId, false, It.IsAny<CancellationToken>()))
+        _jobServiceMock.Setup(s => s.CloseJobAsync(jobId, "Filled", _testUserId, false, It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<bool>.Success(true));
 
-        var result = await _controller.CloseJob(jobId, CancellationToken.None);
+        var result = await _controller.CloseJob(jobId, new CloseJobRequest("Filled"), CancellationToken.None);
 
         var okResult = result.Should().BeOfType<OkObjectResult>().Subject;
         okResult.StatusCode.Should().Be(200);

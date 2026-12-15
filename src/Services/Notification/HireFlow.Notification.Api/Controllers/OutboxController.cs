@@ -1,11 +1,13 @@
 using HireFlow.Notification.Application.DTOs;
 using HireFlow.Notification.Application.Interfaces;
+using HireFlow.Notification.Api.Security;
 using Microsoft.AspNetCore.Mvc;
 
 namespace HireFlow.Notification.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/internal/outbox")]
+[InternalApiKey]
 [Produces("application/json")]
 public class OutboxController : ControllerBase
 {
