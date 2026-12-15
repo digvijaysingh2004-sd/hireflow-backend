@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using BuildingBlocks.Infrastructure.RateLimiting;
+using BuildingBlocks.Infrastructure.Security;
 using FluentValidation;
 using HireFlow.Identity.Application.DTOs;
 using HireFlow.Identity.Application.Interfaces;
@@ -73,7 +74,7 @@ public class AuthController : ControllerBase
     /// Verify an email address using the 6-digit OTP code.
     /// </summary>
     [HttpPost("verify-email")]
-    [RateLimit(Policy = "identity-otp", MaxRequests = 30, WindowSeconds = 300)]
+    [RateLimit(Policy = "identity-otp", MaxRequests = 30, WindowSeconds = 300, MaxRequestsPerEmail = 10, EmailWindowSeconds = 600)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
@@ -98,7 +99,7 @@ public class AuthController : ControllerBase
     /// Resend verification or security OTP code.
     /// </summary>
     [HttpPost("resend-otp")]
-    [RateLimit(Policy = "identity-resend-otp", MaxRequests = 15, WindowSeconds = 300)]
+    [RateLimit(Policy = "identity-resend-otp", MaxRequests = 15, WindowSeconds = 300, MaxRequestsPerEmail = 5, EmailWindowSeconds = 900)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
@@ -136,7 +137,7 @@ public class AuthController : ControllerBase
             return BadRequest(new { errors = validation.Errors.Select(e => e.ErrorMessage) });
         }
 
-        var clientIp = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var clientIp = ClientIp.Get(HttpContext)?.ToString();
         var result = await _authService.LoginAsync(request, clientIp, cancellationToken);
 
         if (!result.IsSuccess)
@@ -162,7 +163,7 @@ public class AuthController : ControllerBase
             return BadRequest(new { errors = validation.Errors.Select(e => e.ErrorMessage) });
         }
 
-        var clientIp = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var clientIp = ClientIp.Get(HttpContext)?.ToString();
         var result = await _authService.RefreshTokenAsync(request.RefreshToken, clientIp, cancellationToken);
 
         if (!result.IsSuccess)
@@ -188,6 +189,8 @@ public class AuthController : ControllerBase
     /// Request an OTP to reset password (timing/enumeration safe).
     /// </summary>
     [HttpPost("forgot-password")]
+    [RateLimit(Policy = "identity-forgot-password", MaxRequests = 10, WindowSeconds = 900, MaxRequestsPerEmail = 5, EmailWindowSeconds = 3600)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request, CancellationToken cancellationToken)
@@ -206,6 +209,8 @@ public class AuthController : ControllerBase
     /// Reset account password using the 6-digit OTP code.
     /// </summary>
     [HttpPost("reset-password")]
+    [RateLimit(Policy = "identity-reset-password", MaxRequests = 10, WindowSeconds = 900, MaxRequestsPerEmail = 10, EmailWindowSeconds = 3600)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request, CancellationToken cancellationToken)

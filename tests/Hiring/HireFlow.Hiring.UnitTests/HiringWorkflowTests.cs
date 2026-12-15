@@ -37,7 +37,7 @@ public class HiringWorkflowTests : IDisposable
     }
 
     private async Task<Guid> ApplyAsync(Guid jobId) =>
-        (await _applications.ApplyJobAsync(jobId, new ApplyJobRequest(null, null), _candidateId)).Value;
+        (await _applications.ApplyJobAsync(jobId, new ApplyJobRequest(null, null), new CandidateIdentity(_candidateId))).Value;
 
     [Fact]
     public async Task CreateJob_PersistsAllSubmittedFields()

@@ -80,6 +80,8 @@ public class JobApplicationConfiguration : IEntityTypeConfiguration<JobApplicati
         builder.Property(a => a.Id).HasColumnName("id");
         builder.Property(a => a.JobId).HasColumnName("job_id").IsRequired();
         builder.Property(a => a.CandidateUserId).HasColumnName("candidate_user_id").IsRequired();
+        builder.Property(a => a.CandidateName).HasColumnName("candidate_name").HasMaxLength(250);
+        builder.Property(a => a.CandidateEmail).HasColumnName("candidate_email").HasMaxLength(255);
         builder.Property(a => a.ResumeUrl).HasColumnName("resume_url").HasMaxLength(500);
         builder.Property(a => a.CoverNote).HasColumnName("cover_note").HasMaxLength(2000);
         builder.Property(a => a.Status).HasColumnName("status").HasMaxLength(40).IsRequired();
@@ -140,6 +142,7 @@ public class InterviewConfiguration : IEntityTypeConfiguration<Interview>
         builder.Property(i => i.Notes).HasColumnName("notes").HasMaxLength(2000);
         builder.Property(i => i.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
         builder.Property(i => i.UpdatedAtUtc).HasColumnName("updated_at_utc").IsRequired();
+        builder.Property(i => i.RowVersion).HasColumnName("row_version").HasDefaultValue(1L).IsConcurrencyToken().IsRequired();
 
         builder.HasOne(i => i.Application)
             .WithMany(a => a.Interviews)
@@ -149,6 +152,27 @@ public class InterviewConfiguration : IEntityTypeConfiguration<Interview>
         builder.HasIndex(i => i.ApplicationId);
         builder.HasIndex(i => i.ScheduledByUserId);
         builder.HasIndex(i => i.Status);
+    }
+}
+
+public class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage>
+{
+    public void Configure(EntityTypeBuilder<OutboxMessage> builder)
+    {
+        builder.ToTable("outbox_messages");
+        builder.HasKey(m => m.Id);
+
+        builder.Property(m => m.Id).HasColumnName("id");
+        builder.Property(m => m.TemplateKey).HasColumnName("template_key").HasMaxLength(100).IsRequired();
+        builder.Property(m => m.RecipientEmail).HasColumnName("recipient_email").HasMaxLength(255).IsRequired();
+        builder.Property(m => m.PayloadJson).HasColumnName("payload_json").HasColumnType("jsonb").IsRequired();
+        builder.Property(m => m.AttemptCount).HasColumnName("attempt_count").IsConcurrencyToken().IsRequired();
+        builder.Property(m => m.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
+        builder.Property(m => m.NextAttemptAtUtc).HasColumnName("next_attempt_at_utc").IsRequired();
+        builder.Property(m => m.SentAtUtc).HasColumnName("sent_at_utc");
+        builder.Property(m => m.LastError).HasColumnName("last_error").HasMaxLength(1000);
+
+        builder.HasIndex(m => m.NextAttemptAtUtc).HasFilter("sent_at_utc IS NULL");
     }
 }
 

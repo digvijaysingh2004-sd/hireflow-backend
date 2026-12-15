@@ -51,7 +51,7 @@ public class ApplicationsControllerTests
         validatorMock.Setup(v => v.ValidateAsync(request, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ValidationResult());
 
-        _applicationServiceMock.Setup(s => s.ApplyJobAsync(jobId, request, _testUserId, It.IsAny<CancellationToken>()))
+        _applicationServiceMock.Setup(s => s.ApplyJobAsync(jobId, request, It.Is<CandidateIdentity>(c => c.UserId == _testUserId), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<Guid>.Success(applicationId));
 
         var result = await _controller.ApplyToJob(jobId, request, validatorMock.Object, CancellationToken.None);

@@ -77,6 +77,34 @@ public class IdentityServiceTests
     }
 
     [Fact]
+    public async Task Seeder_InProduction_DeactivatesAccountsWithPublishedPasswords_UntilConfigured()
+    {
+        await SeedAsync("Development");
+        Guid adminId;
+        using (var db = CreateDb())
+        {
+            adminId = db.Users.Single(u => u.Email == AdminEmail).Id;
+            db.RefreshTokens.Add(new RefreshToken { UserId = adminId, TokenHash = "hash", ExpiresAtUtc = DateTimeOffset.UtcNow.AddDays(1) });
+            await db.SaveChangesAsync();
+        }
+
+        // Configuring the published password must not count as replacing it
+        await SeedAsync("Production", ("Seed:AdminPassword", "Admin123!"));
+        using (var db = CreateDb())
+        {
+            db.Users.Should().HaveCount(4).And.OnlyContain(u => !u.IsActive);
+            db.RefreshTokens.Single().RevokedAtUtc.Should().NotBeNull();
+        }
+
+        await SeedAsync("Production", ("Seed:AdminPassword", "First-Secret-1"), ("Seed:DemoUsers", "true"));
+        using (var db = CreateDb())
+        {
+            db.Users.Should().OnlyContain(u => u.IsActive);
+            _hasher.VerifyPassword("First-Secret-1", db.Users.Single(u => u.Id == adminId).PasswordHash).Should().BeTrue();
+        }
+    }
+
+    [Fact]
     public async Task ResendOtp_WithFrontendPurpose_SendsCodeThatVerifiesEmail()
     {
         await SeedAsync("Production");
@@ -86,7 +114,7 @@ public class IdentityServiceTests
         notifications.Setup(n => n.SendOtpEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
             .Callback((string _, string _, string otp, DateTimeOffset _, CancellationToken _) => sentCodes.Add(otp));
         var logger = new ListLogger<AuthService>();
-        var auth = new AuthService(db, _hasher, new TokenService(Config()), notifications.Object, Env("Production"), logger);
+        var auth = new AuthService(db, _hasher, new TokenService(Config(("Jwt:SigningKey", new string('k', 40))), Env("Production")), notifications.Object, Env("Production"), logger);
 
         await auth.RegisterAsync(new RegisterRequest("new@example.com", "SecurePass123!", "New", "User"));
         await auth.ResendOtpAsync(new ResendOtpRequest("new@example.com", "EmailVerification"));

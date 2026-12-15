@@ -15,6 +15,9 @@ public class NotificationApiIntegrationTests : IClassFixture<WebApplicationFacto
         _factory = factory.WithWebHostBuilder(builder =>
         {
             builder.UseSetting("EF_PROVIDER", "InMemory");
+            // appsettings.Development.json can point at real services, which tests must not use
+            builder.UseSetting("Redis:ConnectionString", "");
+            builder.UseSetting("Smtp:Username", "");
         });
     }
 
@@ -40,6 +43,7 @@ public class NotificationApiIntegrationTests : IClassFixture<WebApplicationFacto
         {
             builder.UseEnvironment(environment);
             builder.UseSetting("InternalApi:Key", configuredKey);
+            builder.UseSetting("Jwt:SigningKey", new string('k', 40));
         }).CreateClient();
         if (sentKey != null) client.DefaultRequestHeaders.Add("X-Internal-Api-Key", sentKey);
 

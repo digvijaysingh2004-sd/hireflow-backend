@@ -1,5 +1,5 @@
-using System.Text;
 using BuildingBlocks.Infrastructure;
+using BuildingBlocks.Infrastructure.Security;
 using BuildingBlocks.Observability;
 using HireFlow.Hiring.Application;
 using HireFlow.Hiring.Infrastructure;
@@ -56,7 +56,7 @@ builder.Services.AddControllers();
 
 // Configure JWT Authentication
 var jwtSettings = builder.Configuration.GetSection("Jwt");
-var secretKey = jwtSettings["SigningKey"] ?? "hireflow_super_secret_jwt_key_for_local_development_1234567890!";
+var signingKey = JwtSigningKey.Resolve(builder.Configuration, builder.Environment);
 var issuer = jwtSettings["Issuer"] ?? "HireFlow.Identity";
 var audience = jwtSettings["Audience"] ?? "HireFlow.Api";
 
@@ -76,7 +76,7 @@ builder.Services.AddAuthentication(options =>
         ValidateAudience = true,
         ValidAudience = audience,
         ValidateIssuerSigningKey = true,
-        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey)),
+        IssuerSigningKey = signingKey,
         ValidateLifetime = true,
         ClockSkew = TimeSpan.FromSeconds(30)
     };
@@ -116,6 +116,7 @@ builder.Services.AddSwaggerGen(options =>
 var app = builder.Build();
 
 app.UseCors("HireFlowCorsPolicy");
+app.UseExceptionHandler();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

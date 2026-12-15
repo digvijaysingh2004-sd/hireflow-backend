@@ -19,6 +19,8 @@ public class HiringApiIntegrationTests : IClassFixture<WebApplicationFactory<Pro
         _factory = factory.WithWebHostBuilder(builder =>
         {
             builder.UseSetting("EF_PROVIDER", "InMemory");
+            // appsettings.Development.json can point at real services, which tests must not use
+            builder.UseSetting("Redis:ConnectionString", "");
         });
     }
 

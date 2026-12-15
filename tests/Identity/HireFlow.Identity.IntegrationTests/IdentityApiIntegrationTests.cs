@@ -20,6 +20,10 @@ public class IdentityApiIntegrationTests : IClassFixture<WebApplicationFactory<P
         _factory = factory.WithWebHostBuilder(builder =>
         {
             builder.UseSetting("EF_PROVIDER", "InMemory");
+            // appsettings.Development.json can point at real services, which tests must not use
+            builder.UseSetting("Redis:ConnectionString", "");
+            builder.UseSetting("Smtp:Username", "");
+            builder.UseSetting("Notification:BaseUrl", "http://localhost:1");
         });
     }
 

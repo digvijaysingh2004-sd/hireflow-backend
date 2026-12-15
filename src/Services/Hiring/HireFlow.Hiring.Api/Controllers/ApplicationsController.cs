@@ -42,8 +42,11 @@ public class ApplicationsController : ControllerBase
             return BadRequest(new { errors = validation.Errors.Select(e => e.ErrorMessage) });
         }
 
-        var candidateUserId = GetCurrentUserId();
-        var result = await _applicationService.ApplyJobAsync(jobId, request, candidateUserId, cancellationToken);
+        var email = User.FindFirstValue(ClaimTypes.Email) ?? User.FindFirstValue("email");
+        var firstName = User.FindFirstValue(ClaimTypes.GivenName) ?? User.FindFirstValue("given_name");
+        var lastName = User.FindFirstValue(ClaimTypes.Surname) ?? User.FindFirstValue("family_name");
+        var candidate = new CandidateIdentity(GetCurrentUserId(), email, $"{firstName} {lastName}".Trim());
+        var result = await _applicationService.ApplyJobAsync(jobId, request, candidate, cancellationToken);
         if (!result.IsSuccess)
         {
             return StatusCode(result.StatusCode, new { message = result.Error });
@@ -85,6 +88,22 @@ public class ApplicationsController : ControllerBase
             return StatusCode(result.StatusCode, new { message = result.Error });
         }
 
+        return Ok(result.Value);
+    }
+
+    /// <summary>
+    /// List applications for all jobs (Recruiter, HiringManager, Admin).
+    /// </summary>
+    [HttpGet("api/v1/applications")]
+    [Authorize(Roles = "Admin,Recruiter,HiringManager")]
+    [ProducesResponseType(typeof(PagedResult<JobApplicationDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetApplications(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] string? status = null,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _applicationService.GetApplicationsAsync(page, pageSize, status, cancellationToken);
         return Ok(result.Value);
     }
 

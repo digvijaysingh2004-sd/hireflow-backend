@@ -83,6 +83,18 @@ public class JobsControllerTests
     }
 
     [Fact]
+    public async Task GetJobById_Draft_IsHiddenFromNonStaff()
+    {
+        var jobId = Guid.NewGuid();
+        var draft = new JobDto(jobId, Guid.NewGuid(), "TechCorp", "Senior Dev", "senior-dev", "Desc", null, null, "FullTime", "Draft", null, null, null, null, "USD", [], _testUserId, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, null, null, null);
+        _jobServiceMock.Setup(s => s.GetJobByIdAsync(jobId, It.IsAny<CancellationToken>())).ReturnsAsync(Result<JobDto>.Success(draft));
+
+        (await _controller.GetJobById(jobId, CancellationToken.None)).Should().BeOfType<OkObjectResult>();
+        _controller.ControllerContext.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
+        (await _controller.GetJobById(jobId, CancellationToken.None)).Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
     public async Task GetJobById_ExistingJob_ReturnsJob()
     {
         var jobId = Guid.NewGuid();

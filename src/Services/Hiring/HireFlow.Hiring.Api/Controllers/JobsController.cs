@@ -45,14 +45,13 @@ public class JobsController : ControllerBase
         CancellationToken cancellationToken = default)
     {
         // Drafts and closed jobs are only listed for hiring staff.
-        var isStaff = User.IsInRole("Admin") || User.IsInRole("Recruiter") || User.IsInRole("HiringManager");
-        var query = new JobListQuery(page, pageSize, search, isStaff ? status : "Published", companyId, location, employmentType, workMode, sort);
+        var query = new JobListQuery(page, pageSize, search, IsStaff() ? status : "Published", companyId, location, employmentType, workMode, sort);
         var result = await _jobService.GetJobsPagedAsync(query, cancellationToken);
         return Ok(result.Value);
     }
 
     /// <summary>
-    /// Get job details by ID.
+    /// Get job details by ID. Drafts are only visible to hiring staff.
     /// </summary>
     [HttpGet("{jobId:guid}")]
     [AllowAnonymous]
@@ -67,6 +66,11 @@ public class JobsController : ControllerBase
         {
             return StatusCode(result.StatusCode, new { message = result.Error });
         }
+        if (result.Value!.Status == "Draft" && !IsStaff())
+        {
+            return NotFound(new { message = "Job not found." });
+        }
+
         return Ok(result.Value);
     }
 
@@ -235,6 +239,9 @@ public class JobsController : ControllerBase
         var result = await _applicationService.GetJobApplicationsAsync(jobId, page, pageSize, status, cancellationToken);
         return Ok(result.Value);
     }
+
+    private bool IsStaff() =>
+        User.IsInRole("Admin") || User.IsInRole("Recruiter") || User.IsInRole("HiringManager");
 
     private Guid GetCurrentUserId()
     {

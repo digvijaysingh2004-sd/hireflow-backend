@@ -115,7 +115,8 @@ public static class IdentityDbSeeder
         foreach (var (user, demoPassword, role) in seedUsers)
         {
             var isAdmin = role.Name == Role.Admin;
-            var configuredPassword = isAdmin && !string.IsNullOrWhiteSpace(adminPassword) ? adminPassword : null;
+            // The published password is never accepted as a configured one
+            var configuredPassword = isAdmin && !string.IsNullOrWhiteSpace(adminPassword) && adminPassword != demoPassword ? adminPassword : null;
 
             var existing = await context.Users.FirstOrDefaultAsync(u => u.Email == user.Email);
             if (existing == null)
@@ -146,27 +147,43 @@ public static class IdentityDbSeeder
                 if (configuredPassword != null)
                 {
                     existing.PasswordHash = passwordHasher.HashPassword(configuredPassword);
+                    existing.IsActive = true;
                     existing.UpdatedAtUtc = DateTimeOffset.UtcNow;
-
-                    // Sign out anyone who got in with the published password
-                    var activeTokens = await context.RefreshTokens
-                        .Where(t => t.UserId == existing.Id && t.RevokedAtUtc == null)
-                        .ToListAsync();
-                    foreach (var token in activeTokens)
-                    {
-                        token.RevokedAtUtc = DateTimeOffset.UtcNow;
-                        token.RevokedReason = "Published demo password replaced";
-                    }
-
+                    await RevokeRefreshTokensAsync(context, existing.Id, "Published demo password replaced");
                     logger.LogInformation("Replaced the published demo password for {Email}.", existing.Email);
                 }
                 else if (isAdmin || !seedDemoUsers)
                 {
-                    logger.LogWarning("{Email} still uses the demo password published in the README.", existing.Email);
+                    // Anyone can read this password, so the account must not stay usable
+                    if (existing.IsActive)
+                    {
+                        existing.IsActive = false;
+                        existing.UpdatedAtUtc = DateTimeOffset.UtcNow;
+                    }
+                    await RevokeRefreshTokensAsync(context, existing.Id, "Account used the published demo password");
+                    logger.LogWarning("Deactivated {Email} because it uses the demo password published in the README. Set {Setting} to use it again.",
+                        existing.Email, isAdmin ? "Seed:AdminPassword" : "Seed:DemoUsers");
+                }
+                else
+                {
+                    existing.IsActive = true;
                 }
             }
         }
 
         await context.SaveChangesAsync();
+    }
+
+    // Signs out anyone who got in with the published password
+    private static async Task RevokeRefreshTokensAsync(IdentityDbContext context, Guid userId, string reason)
+    {
+        var activeTokens = await context.RefreshTokens
+            .Where(t => t.UserId == userId && t.RevokedAtUtc == null)
+            .ToListAsync();
+        foreach (var token in activeTokens)
+        {
+            token.RevokedAtUtc = DateTimeOffset.UtcNow;
+            token.RevokedReason = reason;
+        }
     }
 }

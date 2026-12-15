@@ -6,15 +6,11 @@ namespace HireFlow.Notification.Infrastructure.Persistence;
 
 public static class NotificationDbSeeder
 {
+    // First version of this template, which did not say when the interview is
+    private const string OriginalInterviewBody = "<h2>HireFlow Interview Invitation</h2><p>Hello {{candidateName}},</p><p>Great news! An interview has been scheduled for your application for <strong>{{jobTitle}}</strong> at <strong>{{companyName}}</strong>.</p><p>Meeting Details: <a href='{{meetingUrl}}'>Join Meeting</a></p><p>We look forward to speaking with you!</p>";
+
     public static async Task SeedAsync(NotificationDbContext context, ILogger logger)
     {
-        if (await context.Templates.AnyAsync())
-        {
-            return;
-        }
-
-        logger.LogInformation("Seeding default email templates into Notification database...");
-
         var templates = new List<EmailTemplate>
         {
             new()
@@ -30,7 +26,25 @@ public static class NotificationDbSeeder
             {
                 TemplateKey = "InterviewScheduled",
                 SubjectTemplate = "Interview Scheduled for {{jobTitle}} at {{companyName}}",
-                BodyTemplate = "<h2>HireFlow Interview Invitation</h2><p>Hello {{candidateName}},</p><p>Great news! An interview has been scheduled for your application for <strong>{{jobTitle}}</strong> at <strong>{{companyName}}</strong>.</p><p>Meeting Details: <a href='{{meetingUrl}}'>Join Meeting</a></p><p>We look forward to speaking with you!</p>",
+                BodyTemplate = "<h2>HireFlow Interview Invitation</h2><p>Hello {{candidateName}},</p><p>Great news! An interview has been scheduled for your application for <strong>{{jobTitle}}</strong> at <strong>{{companyName}}</strong>.</p><p><strong>Starts:</strong> {{startsAt}}<br/><strong>Ends:</strong> {{endsAt}}<br/><strong>Meeting link:</strong> {{meetingUrl}}</p><p>We look forward to speaking with you!</p>",
+                Locale = "en-US",
+                Version = 1,
+                IsActive = true
+            },
+            new()
+            {
+                TemplateKey = "InterviewRescheduled",
+                SubjectTemplate = "Interview rescheduled for {{jobTitle}} at {{companyName}}",
+                BodyTemplate = "<h2>HireFlow Interview Rescheduled</h2><p>Hello {{candidateName}},</p><p>Your interview for <strong>{{jobTitle}}</strong> at <strong>{{companyName}}</strong> has been moved to a new time.</p><p><strong>Starts:</strong> {{startsAt}}<br/><strong>Ends:</strong> {{endsAt}}<br/><strong>Meeting link:</strong> {{meetingUrl}}</p><p>We look forward to speaking with you!</p>",
+                Locale = "en-US",
+                Version = 1,
+                IsActive = true
+            },
+            new()
+            {
+                TemplateKey = "InterviewCancelled",
+                SubjectTemplate = "Interview cancelled for {{jobTitle}} at {{companyName}}",
+                BodyTemplate = "<h2>HireFlow Interview Cancelled</h2><p>Hello {{candidateName}},</p><p>Your interview for <strong>{{jobTitle}}</strong> at <strong>{{companyName}}</strong> on {{startsAt}} has been cancelled.</p><p>Log in to your HireFlow portal to view your application.</p>",
                 Locale = "en-US",
                 Version = 1,
                 IsActive = true
@@ -55,8 +69,20 @@ public static class NotificationDbSeeder
             }
         };
 
-        context.Templates.AddRange(templates);
-        await context.SaveChangesAsync();
-        logger.LogInformation("Default email templates seeded successfully.");
+        var existing = await context.Templates.ToListAsync();
+        var missing = templates.Where(t => existing.All(e => e.TemplateKey != t.TemplateKey)).ToList();
+        context.Templates.AddRange(missing);
+
+        // Replace the original text only if nobody has edited it
+        var interview = existing.FirstOrDefault(e => e.TemplateKey == "InterviewScheduled" && e.BodyTemplate == OriginalInterviewBody);
+        if (interview != null)
+        {
+            interview.BodyTemplate = templates.Single(t => t.TemplateKey == "InterviewScheduled").BodyTemplate;
+        }
+
+        if (await context.SaveChangesAsync() > 0)
+        {
+            logger.LogInformation("Email templates seeded: {Added} added.", missing.Count);
+        }
     }
 }

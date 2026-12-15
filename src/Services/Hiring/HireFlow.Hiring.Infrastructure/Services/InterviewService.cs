@@ -1,7 +1,9 @@
 using HireFlow.Hiring.Application.Common;
 using HireFlow.Hiring.Application.DTOs;
 using HireFlow.Hiring.Application.Interfaces;
+using HireFlow.Hiring.Domain;
 using HireFlow.Hiring.Domain.Entities;
+using HireFlow.Hiring.Infrastructure.Outbox;
 using HireFlow.Hiring.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
@@ -30,6 +32,7 @@ public class InterviewService : IInterviewService
 
         var application = await _context.Applications
             .Include(a => a.Job)
+                .ThenInclude(j => j.Company)
             .FirstOrDefaultAsync(a => a.Id == applicationId, cancellationToken);
 
         if (application == null)
@@ -37,9 +40,15 @@ public class InterviewService : IInterviewService
             return Result<Guid>.Failure("Application not found.", 404);
         }
 
+        if (ApplicationStatuses.IsFinal(application.Status))
+        {
+            return Result<Guid>.Failure($"Cannot schedule an interview for an application that is '{application.Status}'.", 409);
+        }
+
         var interview = new Interview
         {
             ApplicationId = applicationId,
+            Application = application,
             ScheduledByUserId = scheduledByUserId,
             StartsAtUtc = request.StartsAtUtc,
             EndsAtUtc = request.EndsAtUtc,
@@ -51,6 +60,7 @@ public class InterviewService : IInterviewService
         };
 
         _context.Interviews.Add(interview);
+        _context.QueueInterview(interview, "InterviewScheduled");
 
         // Move the application forward if it has not reached the interview stage yet
         if (application.Status is "Submitted" or "UnderReview" or "Shortlisted")
@@ -194,6 +204,8 @@ public class InterviewService : IInterviewService
 
         var interview = await _context.Interviews
             .Include(i => i.Application)
+                .ThenInclude(a => a.Job)
+                    .ThenInclude(j => j.Company)
             .FirstOrDefaultAsync(i => i.Id == interviewId, cancellationToken);
 
         if (interview == null)
@@ -204,6 +216,11 @@ public class InterviewService : IInterviewService
         if (!isElevated && interview.ScheduledByUserId != currentUserId)
         {
             return Result<bool>.Failure("You are not authorized to reschedule this interview.", 403);
+        }
+
+        if (request.RowVersion.HasValue && request.RowVersion != interview.RowVersion)
+        {
+            return Result<bool>.Failure("This interview was changed by someone else. Reload it and try again.", 409);
         }
 
         var oldValues = JsonSerializer.Serialize(new
@@ -220,6 +237,7 @@ public class InterviewService : IInterviewService
         if (!string.IsNullOrWhiteSpace(request.MeetingUrl)) interview.MeetingUrl = request.MeetingUrl.Trim();
         if (request.Notes != null) interview.Notes = request.Notes.Trim();
         interview.Status = "Rescheduled";
+        _context.QueueInterview(interview, "InterviewRescheduled");
         interview.UpdatedAtUtc = DateTimeOffset.UtcNow;
 
         _context.AuditLogs.Add(new AuditLog
@@ -251,14 +269,17 @@ public class InterviewService : IInterviewService
         bool isElevated,
         CancellationToken cancellationToken = default)
     {
-        var validStatuses = new[] { "Scheduled", "Completed", "Cancelled", "Rescheduled" };
-        if (!validStatuses.Any(s => s.Equals(request.Status, StringComparison.OrdinalIgnoreCase)))
+        var validStatuses = new[] { "Scheduled", "Completed", "Cancelled", "Rescheduled", "NoShow" };
+        var newStatus = validStatuses.FirstOrDefault(s => s.Equals(request.Status, StringComparison.OrdinalIgnoreCase));
+        if (newStatus == null)
         {
             return Result<bool>.Failure($"Invalid status '{request.Status}'. Valid statuses are: {string.Join(", ", validStatuses)}");
         }
 
         var interview = await _context.Interviews
             .Include(i => i.Application)
+                .ThenInclude(a => a.Job)
+                    .ThenInclude(j => j.Company)
             .FirstOrDefaultAsync(i => i.Id == interviewId, cancellationToken);
 
         if (interview == null)
@@ -273,7 +294,12 @@ public class InterviewService : IInterviewService
 
         var oldValues = JsonSerializer.Serialize(new { interview.Status, interview.Notes });
 
-        interview.Status = request.Status;
+        if (newStatus == "Cancelled" && interview.Status != "Cancelled")
+        {
+            _context.QueueInterview(interview, "InterviewCancelled");
+        }
+
+        interview.Status = newStatus;
         if (request.Notes != null) interview.Notes = request.Notes.Trim();
         interview.UpdatedAtUtc = DateTimeOffset.UtcNow;
 
@@ -300,6 +326,8 @@ public class InterviewService : IInterviewService
     {
         var interview = await _context.Interviews
             .Include(i => i.Application)
+                .ThenInclude(a => a.Job)
+                    .ThenInclude(j => j.Company)
             .FirstOrDefaultAsync(i => i.Id == interviewId, cancellationToken);
 
         if (interview == null)
@@ -313,7 +341,13 @@ public class InterviewService : IInterviewService
         }
 
         var oldStatus = interview.Status;
+        if (oldStatus == "Cancelled")
+        {
+            return Result<bool>.Success(true);
+        }
+
         interview.Status = "Cancelled";
+        _context.QueueInterview(interview, "InterviewCancelled");
         interview.UpdatedAtUtc = DateTimeOffset.UtcNow;
 
         _context.AuditLogs.Add(new AuditLog
@@ -345,7 +379,10 @@ public class InterviewService : IInterviewService
             i.MeetingUrl,
             i.Status,
             i.Notes,
-            i.CreatedAtUtc
+            i.CreatedAtUtc,
+            i.Application?.CandidateName,
+            i.Application?.CandidateEmail,
+            i.RowVersion
         );
     }
 }

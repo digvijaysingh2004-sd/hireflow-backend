@@ -2,9 +2,11 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using BuildingBlocks.Infrastructure.Security;
 using HireFlow.Identity.Application.Interfaces;
 using HireFlow.Identity.Domain.Entities;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 
 namespace HireFlow.Identity.Infrastructure.Security;
@@ -19,16 +21,14 @@ public class TokenService : ITokenService
 
     public int AccessTokenExpiryMinutes => _accessTokenLifetimeMinutes;
 
-    public TokenService(IConfiguration configuration)
+    public TokenService(IConfiguration configuration, IHostEnvironment environment)
     {
         _configuration = configuration;
-        var secretKey = _configuration["Jwt:SigningKey"] 
-            ?? "hireflow_super_secret_jwt_key_for_local_development_1234567890!";
         _issuer = _configuration["Jwt:Issuer"] ?? "HireFlow.Identity";
         _audience = _configuration["Jwt:Audience"] ?? "HireFlow.Api";
         _accessTokenLifetimeMinutes = int.TryParse(_configuration["Jwt:AccessTokenMinutes"], out var mins) ? mins : 15;
 
-        _key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey));
+        _key = JwtSigningKey.Resolve(configuration, environment);
     }
 
     public string GenerateAccessToken(User user, IEnumerable<string> roles)

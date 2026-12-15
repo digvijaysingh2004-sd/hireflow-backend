@@ -27,9 +27,10 @@ public interface IJobService
 
 public interface IApplicationService
 {
-    Task<Result<Guid>> ApplyJobAsync(Guid jobId, ApplyJobRequest request, Guid candidateUserId, CancellationToken cancellationToken = default);
+    Task<Result<Guid>> ApplyJobAsync(Guid jobId, ApplyJobRequest request, CandidateIdentity candidate, CancellationToken cancellationToken = default);
     Task<Result<PagedResult<JobApplicationDto>>> GetCandidateApplicationsAsync(Guid candidateUserId, int page, int pageSize, string? status, CancellationToken cancellationToken = default);
     Task<Result<JobApplicationDto>> GetApplicationByIdAsync(Guid applicationId, Guid currentUserId, bool isElevated, CancellationToken cancellationToken = default);
+    Task<Result<PagedResult<JobApplicationDto>>> GetApplicationsAsync(int page, int pageSize, string? status, CancellationToken cancellationToken = default);
     Task<Result<PagedResult<JobApplicationDto>>> GetJobApplicationsAsync(Guid jobId, int page, int pageSize, string? status, CancellationToken cancellationToken = default);
     Task<Result<bool>> UpdateApplicationStatusAsync(Guid applicationId, UpdateApplicationStatusRequest request, Guid currentUserId, CancellationToken cancellationToken = default);
     Task<Result<bool>> WithdrawApplicationAsync(Guid applicationId, string? reason, Guid candidateUserId, CancellationToken cancellationToken = default);

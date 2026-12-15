@@ -21,7 +21,7 @@ HireFlow follows a clean **database-per-service** microservice architecture:
 - **Framework**: ASP.NET Core Web API
 - **Data Access**: Entity Framework Core 10 with Npgsql (PostgreSQL 17+)
 - **Security**: JWT Bearer Tokens, Refresh-Token Rotation, ASP.NET Core Identity Password Hasher
-- **Observability**: Serilog structured logging, OpenTelemetry, Health Checks
+- **Observability**: OpenTelemetry logs, traces and metrics, Health Checks
 - **Containers & Local Dev**: Docker Compose, Mailpit (local SMTP mock)
 - **Frontend (Upcoming)**: React 19, TypeScript, Vite, TanStack Query, Tailwind CSS
 
@@ -180,9 +180,11 @@ Outside `Development` these accounts are not created by default, because their p
 
 | Variable | Service | Purpose |
 | :--- | :--- | :--- |
-| `Seed__AdminPassword` | Identity | Creates `admin@hireflow.local` with this password, or replaces the demo password if it is still in use |
-| `Seed__DemoUsers` | Identity | `true` also creates the non-admin demo accounts |
-| `InternalApi__Key` | Identity and Notification | Shared secret that protects the internal notification and outbox endpoints |
+| `Seed__AdminPassword` | Identity | Creates `admin@hireflow.local` with this password, or replaces the demo password if it is still in use. Without it, an admin that still uses the demo password is deactivated on start |
+| `Seed__DemoUsers` | Identity | `true` also creates the non-admin demo accounts. Otherwise demo accounts that still use a published password are deactivated on start |
+| `Jwt__SigningKey` | All three (same value) | Signs access tokens. At least 32 random bytes, for example from `openssl rand -base64 48`. Services do not start without it |
+| `InternalApi__Key` | All three (same value) | Shared secret that protects the internal notification and outbox endpoints. Without it, Hiring cannot send candidate emails |
+| `Notification__BaseUrl` | Identity and Hiring | Address of the Notification service. Defaults to the live one in `Production` |
 
 ---
 
