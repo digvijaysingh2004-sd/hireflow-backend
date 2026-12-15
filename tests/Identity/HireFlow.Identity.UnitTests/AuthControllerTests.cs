@@ -8,6 +8,8 @@ using HireFlow.Identity.Application.DTOs;
 using HireFlow.Identity.Application.Interfaces;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
 
@@ -67,7 +69,12 @@ public class AuthControllerTests
             _forgotPasswordValidatorMock.Object,
             _resetPasswordValidatorMock.Object);
 
-        var httpContext = new DefaultHttpContext();
+        var httpContext = new DefaultHttpContext
+        {
+            RequestServices = new ServiceCollection()
+                .AddSingleton<IConfiguration>(new ConfigurationBuilder().Build())
+                .BuildServiceProvider()
+        };
         _controller.ControllerContext = new ControllerContext
         {
             HttpContext = httpContext

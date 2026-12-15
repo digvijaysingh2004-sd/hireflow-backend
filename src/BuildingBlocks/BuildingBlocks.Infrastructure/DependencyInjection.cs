@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure.Caching;
+using BuildingBlocks.Infrastructure.Errors;
 using BuildingBlocks.Infrastructure.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,6 +14,9 @@ public static class DependencyInjection
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        services.AddProblemDetails();
+        services.AddExceptionHandler<GlobalExceptionHandler>();
+
         // 1. Register Microsoft MemoryCache
         services.AddMemoryCache();
 

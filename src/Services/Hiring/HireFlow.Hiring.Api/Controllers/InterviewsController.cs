@@ -136,7 +136,7 @@ public class InterviewsController : ControllerBase
     }
 
     /// <summary>
-    /// Update interview outcome/status (Scheduled, Completed, Cancelled).
+    /// Update interview outcome/status (Scheduled, Rescheduled, Cancelled, Completed, NoShow).
     /// </summary>
     [HttpPatch("api/v1/interviews/{interviewId:guid}/status")]
     [Authorize(Roles = "Admin,Recruiter,HiringManager")]

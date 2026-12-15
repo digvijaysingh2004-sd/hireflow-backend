@@ -198,6 +198,11 @@ public class JobService : IJobService
             return Result<JobDto>.Failure("You do not have permission to update this job.", 403);
         }
 
+        if (request.RowVersion.HasValue && request.RowVersion != job.RowVersion)
+        {
+            return Result<JobDto>.Failure("This job was changed by someone else. Reload it and try again.", 409);
+        }
+
         job.Title = request.Title.Trim();
         job.Description = request.Description.Trim();
         job.Requirements = request.Requirements?.Trim();
@@ -358,6 +363,11 @@ public class JobService : IJobService
             return Result<bool>.Failure("You do not have permission to delete this job.", 403);
         }
 
+        if (await _dbContext.Applications.AnyAsync(a => a.JobId == jobId, cancellationToken))
+        {
+            return Result<bool>.Failure("This job has applications, so it cannot be deleted. Close it instead.", 409);
+        }
+
         _dbContext.Jobs.Remove(job);
         _dbContext.AuditLogs.Add(new AuditLog
         {
@@ -424,7 +434,8 @@ public class JobService : IJobService
         j.ClosingAtUtc,
         j.ClosedAtUtc,
         j.Department,
-        j.WorkMode
+        j.WorkMode,
+        j.RowVersion
     );
 
     private static IQueryable<Job> ApplySort(IQueryable<Job> query, string? sort) => sort?.Trim() switch

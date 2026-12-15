@@ -1,4 +1,5 @@
 using HireFlow.Hiring.Application.Interfaces;
+using HireFlow.Hiring.Infrastructure.Outbox;
 using HireFlow.Hiring.Infrastructure.Persistence;
 using HireFlow.Hiring.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
@@ -17,8 +18,10 @@ public static class DependencyInjection
             ?? configuration["HIRING_DB_CONNECTION"];
         var useInMemory = configuration["EF_PROVIDER"] == "InMemory" || string.IsNullOrEmpty(connectionString);
 
-        services.AddDbContext<HiringDbContext>(options =>
+        services.AddDbContext<HiringDbContext>((provider, options) =>
         {
+            options.AddInterceptors(provider.GetRequiredService<OutboxSignal>());
+
             if (useInMemory)
             {
                 options.UseInMemoryDatabase("hireflow_hiring_test");
@@ -33,6 +36,11 @@ public static class DependencyInjection
             }
         });
 
+        // Emails to candidates, delivered by the Notification service
+        services.AddSingleton<OutboxSignal>();
+        services.AddHttpClient<INotificationSender, NotificationSender>(client =>
+            client.Timeout = TimeSpan.FromSeconds(55)); // a sleeping Notification instance takes a while to start
+        services.AddHostedService<OutboxDispatcher>();
 
         // Register application services
         services.AddScoped<ICompanyService, CompanyService>();

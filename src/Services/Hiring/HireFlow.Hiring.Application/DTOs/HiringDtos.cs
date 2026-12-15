@@ -80,7 +80,8 @@ public record UpdateJobRequest(
     string[]? Skills,
     DateTimeOffset? ClosingAtUtc,
     string? Department = null,
-    string? WorkMode = null
+    string? WorkMode = null,
+    long? RowVersion = null
 );
 
 public record JobDto(
@@ -107,7 +108,8 @@ public record JobDto(
     DateTimeOffset? ClosingAtUtc,
     DateTimeOffset? ClosedAtUtc,
     string? Department = null,
-    string? WorkMode = null
+    string? WorkMode = null,
+    long RowVersion = 0
 );
 
 public record JobListQuery(
@@ -134,6 +136,8 @@ public record JobStatisticsDto(
 );
 
 // Application DTOs
+public record CandidateIdentity(Guid UserId, string? Email = null, string? Name = null);
+
 public record ApplyJobRequest(
     string? ResumeUrl,
     string? CoverNote
@@ -143,7 +147,8 @@ public record WithdrawApplicationRequest(string? Reason);
 
 public record UpdateApplicationStatusRequest(
     string Status,
-    string? Comment
+    string? Comment,
+    long? RowVersion = null
 );
 
 public record JobApplicationDto(
@@ -156,7 +161,10 @@ public record JobApplicationDto(
     string? CoverNote,
     string Status,
     DateTimeOffset AppliedAtUtc,
-    DateTimeOffset UpdatedAtUtc
+    DateTimeOffset UpdatedAtUtc,
+    string? CandidateName = null,
+    string? CandidateEmail = null,
+    long RowVersion = 0
 );
 
 public record ApplicationStatusHistoryDto(
@@ -181,7 +189,8 @@ public record RescheduleInterviewRequest(
     DateTimeOffset StartsAtUtc,
     DateTimeOffset EndsAtUtc,
     string? MeetingUrl,
-    string? Notes
+    string? Notes,
+    long? RowVersion = null
 );
 
 public record UpdateInterviewStatusRequest(
@@ -201,7 +210,10 @@ public record InterviewDto(
     string? MeetingUrl,
     string Status,
     string? Notes,
-    DateTimeOffset CreatedAtUtc
+    DateTimeOffset CreatedAtUtc,
+    string? CandidateName = null,
+    string? CandidateEmail = null,
+    long RowVersion = 0
 );
 
 // Dashboard DTOs

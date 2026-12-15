@@ -175,6 +175,12 @@ public class CompanyService : ICompanyService
             return Result<bool>.Failure("You do not have permission to delete this company.", 403);
         }
 
+        // Deleting a company also deletes its jobs
+        if (await _dbContext.Jobs.AnyAsync(j => j.CompanyId == companyId && (j.Status == "Published" || j.Applications.Any()), cancellationToken))
+        {
+            return Result<bool>.Failure("This company has published jobs or jobs with applications, so it cannot be deleted.", 409);
+        }
+
         _dbContext.Companies.Remove(company);
         _dbContext.AuditLogs.Add(new AuditLog
         {

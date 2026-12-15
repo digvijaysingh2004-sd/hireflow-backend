@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.RegularExpressions;
 using HireFlow.Notification.Application.Common;
 using HireFlow.Notification.Application.DTOs;
@@ -32,12 +33,19 @@ public class EmailNotificationService : IEmailNotificationService
         // 1. Check idempotency if key provided
         if (!string.IsNullOrWhiteSpace(request.IdempotencyKey))
         {
+            var idempotencyKey = request.IdempotencyKey.Trim();
             var existing = await _context.Notifications
                 .AsNoTracking()
-                .FirstOrDefaultAsync(n => n.IdempotencyKey == request.IdempotencyKey, cancellationToken);
+                .FirstOrDefaultAsync(n => n.IdempotencyKey == idempotencyKey, cancellationToken);
 
             if (existing != null)
             {
+                // Nothing was delivered yet, so the caller's retry is a real retry
+                if (existing.Status == "Failed")
+                {
+                    return await RetryNotificationAsync(existing.Id, "Repeated request", cancellationToken);
+                }
+
                 return Result<NotificationQueuedResponse>.Success(
                     new NotificationQueuedResponse(existing.Id, existing.Status), 200);
             }
@@ -53,14 +61,15 @@ public class EmailNotificationService : IEmailNotificationService
 
         if (template != null)
         {
-            subject = RenderTemplate(template.SubjectTemplate, request.Payload);
-            body = RenderTemplate(template.BodyTemplate, request.Payload);
+            // Line breaks are not allowed in a subject, and values must not be able to add HTML to the body
+            subject = RenderTemplate(template.SubjectTemplate, request.Payload, value => value.ReplaceLineEndings(" "));
+            body = RenderTemplate(template.BodyTemplate, request.Payload, value => WebUtility.HtmlEncode(value));
         }
         else
         {
             subject = $"HireFlow Notification: {request.TemplateKey}";
             body = $"Notification for {request.TemplateKey}. Payload: " +
-                   string.Join(", ", request.Payload?.Select(kv => $"{kv.Key}: {kv.Value}") ?? Array.Empty<string>());
+                   WebUtility.HtmlEncode(string.Join(", ", request.Payload?.Select(kv => $"{kv.Key}: {kv.Value}") ?? Array.Empty<string>()));
         }
 
         var maskedEmail = MaskEmail(request.RecipientEmail);
@@ -255,19 +264,15 @@ public class EmailNotificationService : IEmailNotificationService
             new NotificationQueuedResponse(notification.Id, notification.Status), 202);
     }
 
-    private static string RenderTemplate(string template, Dictionary<string, string>? payload)
+    private static string RenderTemplate(string template, Dictionary<string, string>? payload, Func<string, string> encode)
     {
         if (string.IsNullOrWhiteSpace(template) || payload == null)
         {
             return template;
         }
 
-        var result = template;
-        foreach (var (key, val) in payload)
-        {
-            result = result.Replace($"{{{{{key}}}}}", val ?? string.Empty);
-        }
-        return result;
+        return Regex.Replace(template, @"\{\{(\w+)\}\}", match =>
+            payload.TryGetValue(match.Groups[1].Value, out var value) ? encode(value ?? string.Empty) : match.Value);
     }
 
     private static string MaskEmail(string email)

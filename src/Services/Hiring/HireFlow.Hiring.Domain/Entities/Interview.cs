@@ -9,8 +9,9 @@ public class Interview
     public DateTimeOffset StartsAtUtc { get; set; }
     public DateTimeOffset EndsAtUtc { get; set; }
     public string? MeetingUrl { get; set; }
-    public string Status { get; set; } = "Scheduled"; // Scheduled, Completed, Cancelled, Rescheduled
+    public string Status { get; set; } = "Scheduled"; // Scheduled, Rescheduled, Cancelled, Completed, NoShow
     public string? Notes { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+    public long RowVersion { get; set; } = 1;
 }

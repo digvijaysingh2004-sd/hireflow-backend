@@ -1,7 +1,9 @@
 using HireFlow.Hiring.Application.Common;
 using HireFlow.Hiring.Application.DTOs;
 using HireFlow.Hiring.Application.Interfaces;
+using HireFlow.Hiring.Domain;
 using HireFlow.Hiring.Domain.Entities;
+using HireFlow.Hiring.Infrastructure.Outbox;
 using HireFlow.Hiring.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,9 +18,11 @@ public class ApplicationService : IApplicationService
         _dbContext = dbContext;
     }
 
-    public async Task<Result<Guid>> ApplyJobAsync(Guid jobId, ApplyJobRequest request, Guid candidateUserId, CancellationToken cancellationToken = default)
+    public async Task<Result<Guid>> ApplyJobAsync(Guid jobId, ApplyJobRequest request, CandidateIdentity candidate, CancellationToken cancellationToken = default)
     {
+        var candidateUserId = candidate.UserId;
         var job = await _dbContext.Jobs
+            .Include(j => j.Company)
             .FirstOrDefaultAsync(j => j.Id == jobId, cancellationToken);
 
         if (job == null)
@@ -47,7 +51,10 @@ public class ApplicationService : IApplicationService
         var application = new JobApplication
         {
             JobId = jobId,
+            Job = job,
             CandidateUserId = candidateUserId,
+            CandidateName = candidate.Name,
+            CandidateEmail = candidate.Email,
             ResumeUrl = request.ResumeUrl?.Trim(),
             CoverNote = request.CoverNote?.Trim(),
             Status = "Submitted",
@@ -66,6 +73,7 @@ public class ApplicationService : IApplicationService
         };
 
         _dbContext.Applications.Add(application);
+        _dbContext.QueueSubmitted(application);
         _dbContext.ApplicationStatusHistories.Add(history);
 
         _dbContext.AuditLogs.Add(new AuditLog
@@ -81,29 +89,50 @@ public class ApplicationService : IApplicationService
         return Result<Guid>.Success(application.Id, 201);
     }
 
-    public async Task<Result<PagedResult<JobApplicationDto>>> GetCandidateApplicationsAsync(
-        Guid candidateUserId, 
-        int page, 
-        int pageSize, 
+    public Task<Result<PagedResult<JobApplicationDto>>> GetCandidateApplicationsAsync(
+        Guid candidateUserId,
+        int page,
+        int pageSize,
         string? status,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        ListAsync(_dbContext.Applications.Where(a => a.CandidateUserId == candidateUserId), page, pageSize, status, cancellationToken);
+
+    public Task<Result<PagedResult<JobApplicationDto>>> GetApplicationsAsync(
+        int page,
+        int pageSize,
+        string? status,
+        CancellationToken cancellationToken = default) =>
+        ListAsync(_dbContext.Applications, page, pageSize, status, cancellationToken);
+
+    public Task<Result<PagedResult<JobApplicationDto>>> GetJobApplicationsAsync(
+        Guid jobId,
+        int page,
+        int pageSize,
+        string? status,
+        CancellationToken cancellationToken = default) =>
+        ListAsync(_dbContext.Applications.Where(a => a.JobId == jobId), page, pageSize, status, cancellationToken);
+
+    private static async Task<Result<PagedResult<JobApplicationDto>>> ListAsync(
+        IQueryable<JobApplication> query,
+        int page,
+        int pageSize,
+        string? status,
+        CancellationToken cancellationToken)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
-        var query = _dbContext.Applications
-            .Include(a => a.Job)
-                .ThenInclude(j => j.Company)
-            .AsNoTracking()
-            .Where(a => a.CandidateUserId == candidateUserId);
-
         if (!string.IsNullOrWhiteSpace(status))
         {
-            query = query.Where(a => a.Status == status.Trim());
+            var trimmed = status.Trim();
+            query = query.Where(a => a.Status == trimmed);
         }
 
         var totalCount = await query.CountAsync(cancellationToken);
         var items = await query
+            .Include(a => a.Job)
+                .ThenInclude(j => j.Company)
+            .AsNoTracking()
             .OrderByDescending(a => a.AppliedAtUtc)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -138,38 +167,6 @@ public class ApplicationService : IApplicationService
         return Result<JobApplicationDto>.Success(MapToDto(application));
     }
 
-    public async Task<Result<PagedResult<JobApplicationDto>>> GetJobApplicationsAsync(
-        Guid jobId, 
-        int page, 
-        int pageSize, 
-        string? status, 
-        CancellationToken cancellationToken = default)
-    {
-        page = Math.Max(1, page);
-        pageSize = Math.Clamp(pageSize, 1, 100);
-
-        var query = _dbContext.Applications
-            .Include(a => a.Job)
-                .ThenInclude(j => j.Company)
-            .AsNoTracking()
-            .Where(a => a.JobId == jobId);
-
-        if (!string.IsNullOrWhiteSpace(status))
-        {
-            query = query.Where(a => a.Status == status.Trim());
-        }
-
-        var totalCount = await query.CountAsync(cancellationToken);
-        var items = await query
-            .OrderByDescending(a => a.AppliedAtUtc)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .Select(a => MapToDto(a))
-            .ToListAsync(cancellationToken);
-
-        return Result<PagedResult<JobApplicationDto>>.Success(PagedResult<JobApplicationDto>.Create(items, page, pageSize, totalCount));
-    }
-
     public async Task<Result<bool>> UpdateApplicationStatusAsync(
         Guid applicationId, 
         UpdateApplicationStatusRequest request, 
@@ -177,11 +174,18 @@ public class ApplicationService : IApplicationService
         CancellationToken cancellationToken = default)
     {
         var application = await _dbContext.Applications
+            .Include(a => a.Job)
+                .ThenInclude(j => j.Company)
             .FirstOrDefaultAsync(a => a.Id == applicationId, cancellationToken);
 
         if (application == null)
         {
             return Result<bool>.Failure("Application not found.", 404);
+        }
+
+        if (request.RowVersion.HasValue && request.RowVersion != application.RowVersion)
+        {
+            return Result<bool>.Failure("This application was changed by someone else. Reload it and try again.", 409);
         }
 
         var oldStatus = application.Status;
@@ -192,8 +196,16 @@ public class ApplicationService : IApplicationService
             return Result<bool>.Success(true);
         }
 
+        if (!ApplicationStatuses.CanStaffMove(oldStatus, newStatus))
+        {
+            return Result<bool>.Failure(newStatus == "Withdrawn"
+                ? "Only the candidate can withdraw an application."
+                : $"An application cannot move from '{oldStatus}' to '{newStatus}'.", 409);
+        }
+
         application.Status = newStatus;
         application.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        _dbContext.QueueStatusChanged(application);
 
         var history = new ApplicationStatusHistory
         {
@@ -241,7 +253,7 @@ public class ApplicationService : IApplicationService
             return Result<bool>.Failure("You can only withdraw your own applications.", 403);
         }
 
-        if (application.Status == "Withdrawn" || application.Status == "Hired" || application.Status == "Rejected")
+        if (ApplicationStatuses.IsFinal(application.Status))
         {
             return Result<bool>.Failure($"Cannot withdraw an application that is already '{application.Status}'.", 400);
         }
@@ -323,6 +335,9 @@ public class ApplicationService : IApplicationService
         a.CoverNote,
         a.Status,
         a.AppliedAtUtc,
-        a.UpdatedAtUtc
+        a.UpdatedAtUtc,
+        a.CandidateName,
+        a.CandidateEmail,
+        a.RowVersion
     );
 }
