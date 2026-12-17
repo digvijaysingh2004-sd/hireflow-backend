@@ -184,6 +184,8 @@ Outside `Development` these accounts are not created by default, because their p
 | `Seed__DemoUsers` | Identity | `true` also creates the non-admin demo accounts. Otherwise demo accounts that still use a published password are deactivated on start |
 | `Jwt__SigningKey` | All three (same value) | Signs access tokens. At least 32 random bytes, for example from `openssl rand -base64 48`. Services do not start without it |
 | `InternalApi__Key` | All three (same value) | Shared secret that protects the internal notification and outbox endpoints. Without it, Hiring cannot send candidate emails |
+| `Brevo__ApiKey` | Identity and Notification | Sends email over HTTPS through [Brevo](https://www.brevo.com). Required on Render's free plan, which blocks SMTP ports. Without it, the `Smtp__*` settings are used |
+| `Smtp__SenderEmail` | Identity and Notification | Address emails are sent from. With Brevo it must be a verified sender |
 | `Notification__BaseUrl` | Identity and Hiring | Address of the Notification service. Defaults to the live one in `Production` |
 
 ---

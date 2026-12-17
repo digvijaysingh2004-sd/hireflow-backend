@@ -1,3 +1,4 @@
+using BuildingBlocks.Infrastructure.Email;
 using HireFlow.Notification.Application.Interfaces;
 using HireFlow.Notification.Infrastructure.Persistence;
 using HireFlow.Notification.Infrastructure.Services;
@@ -33,9 +34,7 @@ public static class DependencyInjection
             }
         });
 
-
-        // Register SMTP / Email delivery
-        services.AddScoped<IEmailSender, SmtpEmailSender>();
+        services.AddEmailSender(configuration);
 
         // Register application services
         services.AddScoped<IEmailNotificationService, EmailNotificationService>();

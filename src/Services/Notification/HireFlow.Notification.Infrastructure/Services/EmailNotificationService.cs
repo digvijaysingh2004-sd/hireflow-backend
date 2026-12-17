@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using BuildingBlocks.Infrastructure.Email;
 using HireFlow.Notification.Application.Common;
 using HireFlow.Notification.Application.DTOs;
 using HireFlow.Notification.Application.Interfaces;

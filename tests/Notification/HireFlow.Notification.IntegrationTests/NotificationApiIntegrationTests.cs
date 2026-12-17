@@ -18,6 +18,7 @@ public class NotificationApiIntegrationTests : IClassFixture<WebApplicationFacto
             // appsettings.Development.json can point at real services, which tests must not use
             builder.UseSetting("Redis:ConnectionString", "");
             builder.UseSetting("Smtp:Username", "");
+            builder.UseSetting("Brevo:ApiKey", "");
         });
     }
 

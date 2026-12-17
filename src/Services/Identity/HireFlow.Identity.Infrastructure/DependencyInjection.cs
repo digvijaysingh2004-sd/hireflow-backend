@@ -1,3 +1,4 @@
+using BuildingBlocks.Infrastructure.Email;
 using HireFlow.Identity.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -35,6 +36,7 @@ public static class DependencyInjection
 
         services.AddSingleton<HireFlow.Identity.Application.Interfaces.IPasswordHasher, Security.PasswordHasher>();
         services.AddSingleton<HireFlow.Identity.Application.Interfaces.ITokenService, Security.TokenService>();
+        services.AddEmailSender(configuration);
         services.AddHttpClient<HireFlow.Identity.Application.Interfaces.INotificationClient, Services.NotificationClient>();
         services.AddScoped<HireFlow.Identity.Application.Interfaces.IAuthService, Services.AuthService>();
         services.AddScoped<HireFlow.Identity.Application.Interfaces.IUserService, Services.UserService>();
