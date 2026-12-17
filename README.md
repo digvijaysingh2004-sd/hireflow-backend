@@ -186,6 +186,7 @@ Outside `Development` these accounts are not created by default, because their p
 | `InternalApi__Key` | All three (same value) | Shared secret that protects the internal notification and outbox endpoints. Without it, Hiring cannot send candidate emails |
 | `Brevo__ApiKey` | Identity and Notification | Sends email over HTTPS through [Brevo](https://www.brevo.com). Required on Render's free plan, which blocks SMTP ports. Without it, the `Smtp__*` settings are used |
 | `Smtp__SenderEmail` | Identity and Notification | Address emails are sent from. With Brevo it must be a verified sender |
+| `Swagger__Enabled` | All three | `true` serves Swagger at `/swagger` outside `Development`. Its service dropdown uses `Identity__BaseUrl`, `Hiring__BaseUrl` and `Notification__BaseUrl` |
 | `Notification__BaseUrl` | Identity and Hiring | Address of the Notification service. Defaults to the live one in `Production` |
 
 ---

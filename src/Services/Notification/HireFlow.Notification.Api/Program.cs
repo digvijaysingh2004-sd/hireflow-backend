@@ -142,14 +142,18 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
-if (app.Environment.IsDevelopment())
+// Swagger is public when enabled, so outside Development it must be switched on with Swagger:Enabled
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"))
 {
+    string SwaggerUrl(string service, string localUrl) =>
+        (app.Environment.IsDevelopment() ? localUrl : app.Configuration[$"{service}:BaseUrl"]?.TrimEnd('/') ?? localUrl) + "/swagger/v1/swagger.json";
+
     app.UseSwagger();
     app.UseSwaggerUI(c =>
     {
         c.SwaggerEndpoint("/swagger/v1/swagger.json", "HireFlow Notification API v1");
-        c.SwaggerEndpoint("http://localhost:5218/swagger/v1/swagger.json", "HireFlow Identity API v1");
-        c.SwaggerEndpoint("http://localhost:5104/swagger/v1/swagger.json", "HireFlow Hiring API v1");
+        c.SwaggerEndpoint(SwaggerUrl("Identity", "http://localhost:5218"), "HireFlow Identity API v1");
+        c.SwaggerEndpoint(SwaggerUrl("Hiring", "http://localhost:5104"), "HireFlow Hiring API v1");
     });
 }
 
