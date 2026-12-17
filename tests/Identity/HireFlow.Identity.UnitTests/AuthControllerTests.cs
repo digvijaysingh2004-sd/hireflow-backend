@@ -87,7 +87,7 @@ public class AuthControllerTests
         var request = new RegisterRequest("candidate@example.com", "Password123!", "John", "Doe", "Candidate");
         var userId = Guid.NewGuid();
         _authServiceMock.Setup(s => s.RegisterAsync(request, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Result<Guid>.Success(userId));
+            .ReturnsAsync(Result<RegistrationResult>.Success(new RegistrationResult(userId, true)));
 
         var result = await _controller.Register(request, CancellationToken.None);
 

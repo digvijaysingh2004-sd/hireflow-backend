@@ -49,3 +49,5 @@ public record AuthResponse(
     string RefreshToken,
     UserDto User
 );
+
+public record RegistrationResult(Guid UserId, bool EmailSent);

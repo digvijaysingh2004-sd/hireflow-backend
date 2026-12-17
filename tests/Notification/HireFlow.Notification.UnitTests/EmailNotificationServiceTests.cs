@@ -1,3 +1,4 @@
+using BuildingBlocks.Infrastructure.Email;
 using FluentAssertions;
 using HireFlow.Notification.Application.DTOs;
 using HireFlow.Notification.Application.Interfaces;

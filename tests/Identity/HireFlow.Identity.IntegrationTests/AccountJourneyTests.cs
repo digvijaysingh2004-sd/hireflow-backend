@@ -84,10 +84,10 @@ public class AccountJourneyTests : IClassFixture<WebApplicationFactory<Program>>
     {
         public string Last { get; private set; } = "";
 
-        public Task SendOtpEmailAsync(string email, string purpose, string otp, DateTimeOffset expiresAtUtc, CancellationToken cancellationToken = default)
+        public Task<bool> SendOtpEmailAsync(string email, string purpose, string otp, DateTimeOffset expiresAtUtc, CancellationToken cancellationToken = default)
         {
             Last = otp;
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
     }
 }

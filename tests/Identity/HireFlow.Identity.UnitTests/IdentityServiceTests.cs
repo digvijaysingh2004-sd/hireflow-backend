@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using BuildingBlocks.Infrastructure.Email;
 using FluentAssertions;
 using HireFlow.Identity.Application.DTOs;
 using HireFlow.Identity.Application.Interfaces;
@@ -112,7 +113,8 @@ public class IdentityServiceTests
         var sentCodes = new List<string>();
         var notifications = new Mock<INotificationClient>();
         notifications.Setup(n => n.SendOtpEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
-            .Callback((string _, string _, string otp, DateTimeOffset _, CancellationToken _) => sentCodes.Add(otp));
+            .Callback((string _, string _, string otp, DateTimeOffset _, CancellationToken _) => sentCodes.Add(otp))
+            .ReturnsAsync(true);
         var logger = new ListLogger<AuthService>();
         var auth = new AuthService(db, _hasher, new TokenService(Config(("Jwt:SigningKey", new string('k', 40))), Env("Production")), notifications.Object, Env("Production"), logger);
 
@@ -149,14 +151,33 @@ public class IdentityServiceTests
     public async Task NotificationClient_SendsInternalKey_AndFallsBackOnlyWhenDeliveryFailed(string status, bool expectFallback)
     {
         var handler = new StubHandler(status);
-        var logger = new ListLogger<NotificationClient>();
-        // No SMTP credentials, so the fallback logs that it was skipped instead of sending
-        var client = new NotificationClient(new HttpClient(handler), Config(("InternalApi:Key", "shared-key")), logger);
+        var sender = new Mock<IEmailSender>();
+        sender.Setup(s => s.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync((true, null));
+        var client = new NotificationClient(new HttpClient(handler), Config(("InternalApi:Key", "shared-key")), sender.Object, NullLogger<NotificationClient>.Instance);
 
         await client.SendOtpEmailAsync("a@example.com", "Registration", "123456", DateTimeOffset.UtcNow);
 
         handler.ReceivedKey.Should().Be("shared-key");
-        logger.Messages.Any(m => m.StartsWith("Direct SMTP fallback")).Should().Be(expectFallback);
+        sender.Verify(s => s.SendEmailAsync("a@example.com", It.IsAny<string>(), It.Is<string>(b => b.Contains("123456")), It.IsAny<CancellationToken>()),
+            expectFallback ? Times.Once() : Times.Never());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Register_ReportsWhetherTheCodeWasSent(bool delivered)
+    {
+        await SeedAsync("Production");
+        using var db = CreateDb();
+        var notifications = new Mock<INotificationClient>();
+        notifications.Setup(n => n.SendOtpEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(delivered);
+        var auth = new AuthService(db, _hasher, new TokenService(Config(("Jwt:SigningKey", new string('k', 40))), Env("Production")), notifications.Object, Env("Production"), NullLogger<AuthService>.Instance);
+
+        var result = await auth.RegisterAsync(new RegisterRequest("new@example.com", "SecurePass123!", "New", "User"));
+
+        result.StatusCode.Should().Be(201);
+        result.Value!.EmailSent.Should().Be(delivered);
     }
 
     private sealed class StubHandler(string status) : HttpMessageHandler

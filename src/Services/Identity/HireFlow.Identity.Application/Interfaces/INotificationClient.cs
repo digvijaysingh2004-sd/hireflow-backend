@@ -2,7 +2,8 @@ namespace HireFlow.Identity.Application.Interfaces;
 
 public interface INotificationClient
 {
-    Task SendOtpEmailAsync(
+    /// <summary>Returns whether the email was handed to a mail server.</summary>
+    Task<bool> SendOtpEmailAsync(
         string email,
         string purpose,
         string otp,

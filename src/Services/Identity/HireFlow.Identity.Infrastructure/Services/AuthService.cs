@@ -35,7 +35,7 @@ public class AuthService : IAuthService
         _logger = logger;
     }
 
-    public async Task<Result<Guid>> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default)
+    public async Task<Result<RegistrationResult>> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default)
     {
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
 
@@ -45,7 +45,7 @@ public class AuthService : IAuthService
 
         if (existingUser)
         {
-            return Result<Guid>.Failure("A user with this email address already exists.", 409);
+            return Result<RegistrationResult>.Failure("A user with this email address already exists.", 409);
         }
 
         // Public registration assigns Candidate; privileged roles like Admin/HiringManager are not accepted from public registration
@@ -55,7 +55,7 @@ public class AuthService : IAuthService
         if (candidateRole == null)
         {
             _logger.LogError("Candidate role not found in database. Initial roles must be seeded.");
-            return Result<Guid>.Failure("Server configuration error: role not found.", 500);
+            return Result<RegistrationResult>.Failure("Server configuration error: role not found.", 500);
         }
 
         var user = new User
@@ -105,16 +105,17 @@ public class AuthService : IAuthService
 
         LogOtpInDevelopment(normalizedEmail, "Registration", otpCode);
 
+        var emailSent = false;
         try
         {
-            await _notificationClient.SendOtpEmailAsync(normalizedEmail, "Registration", otpCode, otpChallenge.ExpiresAtUtc, cancellationToken);
+            emailSent = await _notificationClient.SendOtpEmailAsync(normalizedEmail, "Registration", otpCode, otpChallenge.ExpiresAtUtc, cancellationToken);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to send registration OTP email to {Email}", normalizedEmail);
         }
 
-        return Result<Guid>.Success(user.Id, 201);
+        return Result<RegistrationResult>.Success(new RegistrationResult(user.Id, emailSent), 201);
     }
 
     public async Task<Result<bool>> VerifyEmailAsync(VerifyEmailRequest request, CancellationToken cancellationToken = default)

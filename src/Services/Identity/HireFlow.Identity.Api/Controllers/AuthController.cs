@@ -65,8 +65,11 @@ public class AuthController : ControllerBase
 
         return StatusCode(StatusCodes.Status201Created, new
         {
-            userId = result.Value,
-            message = "Registration successful. Please verify your email with the 6-digit verification code sent to you."
+            userId = result.Value!.UserId,
+            emailSent = result.Value.EmailSent,
+            message = result.Value.EmailSent
+                ? "Registration successful. Please verify your email with the 6-digit verification code sent to you."
+                : "Your account was created, but the verification code could not be sent. Please request a new code."
         });
     }
 

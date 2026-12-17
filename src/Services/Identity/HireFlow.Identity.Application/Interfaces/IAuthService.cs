@@ -5,7 +5,7 @@ namespace HireFlow.Identity.Application.Interfaces;
 
 public interface IAuthService
 {
-    Task<Result<Guid>> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default);
+    Task<Result<RegistrationResult>> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default);
     Task<Result<bool>> VerifyEmailAsync(VerifyEmailRequest request, CancellationToken cancellationToken = default);
     Task<Result<bool>> ResendOtpAsync(ResendOtpRequest request, CancellationToken cancellationToken = default);
     Task<Result<AuthResponse>> LoginAsync(LoginRequest request, string? ipAddress, CancellationToken cancellationToken = default);
